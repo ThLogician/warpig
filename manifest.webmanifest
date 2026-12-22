@@ -1,0 +1,4 @@
+{"name":"WarPig","short_name":"WarPig","description":"House elections on real terrain, and district drawing for every state.","id":"./","start_url":"./","scope":"./","display":"standalone","background_color":"#000000","theme_color":"#333333","categories":["education","maps"],
+"icons":[{"src":"icons/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icons/icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icons/icon-mask.png","sizes":"512x512","type":"image/png","purpose":"maskable"}],
+"shortcuts":[{"name":"Virginia","url":"./#VA"}],
+"file_handlers":[{"action":"./","accept":{"text/csv":[".csv"],"application/geo+json":[".geojson"]}}],"launch_handler":{"client_mode":"focus-existing"}}

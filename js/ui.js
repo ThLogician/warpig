@@ -1,0 +1,37 @@
+// Small helpers every screen shares: elements, menus, dialogs, files.
+export const $ = s => document.getElementById(s)
+export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+export const num = n => Math.round(n).toLocaleString('en-US')
+export const pct = (n, d = 1) => `${n.toFixed(d)}%`
+export const signed = (n, d = 1) => Math.abs(n) < .5 * 10 ** -d ? (0).toFixed(d) : `${n < 0 ? '\u2212' : '+'}${Math.abs(n).toFixed(d)}`
+const menu = $('menu'); let owner = null, timer
+export function shut() { if (owner && menu.contains(document.activeElement)) owner.focus?.(); if (owner) owner.setAttribute('aria-expanded', 'false'); owner = null; menu.hidden = true }
+// rows: { t, s?, on?, off?, cut?, go }  or  { html, bind }
+export function open(btn, rows) {
+  shut(); clearTimeout(timer); owner = btn; btn.setAttribute('aria-expanded', 'true'); menu.textContent = ''
+  for (const r of rows) {
+    let e
+    if (r.html) { e = document.createElement(r.tag ?? 'label'); e.innerHTML = r.html; r.bind?.(e) }
+    else { e = document.createElement('button'); e.setAttribute('role', 'menuitemradio'); e.setAttribute('aria-checked', !!r.on); e.disabled = !!r.off; e.innerHTML = `<span>${esc(r.t)}</span>${r.s != null ? `<small>${esc(r.s)}</small>` : ''}`; e.onclick = ev => { r.go(ev); if (!r.stay) shut() } }
+    if (r.cut) e.classList.add('cut'); menu.append(e)
+  }
+  menu.hidden = false; const b = btn.getBoundingClientRect(), m = menu.getBoundingClientRect()
+  menu.style.left = `${Math.max(4, Math.min(b.left, innerWidth - m.width - 4))}px`; menu.style.top = `${Math.min(b.bottom, innerHeight - 60)}px`
+}
+// Opens under a mouse at once. By touch the first tap opens it, and tapping again steps to the next choice.
+export function menuButton(btn, rows, step) {
+  btn.setAttribute('aria-haspopup', 'menu'); btn.setAttribute('aria-expanded', 'false')
+  btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { clearTimeout(timer); open(btn, rows()) } })
+  btn.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') later() })
+  btn.addEventListener('click', e => { const was = owner === btn; if (e.pointerType === 'mouse' || was) { if (step) { step(e); if (was || e.pointerType === 'mouse') open(btn, rows()) } else was && e.pointerType !== 'mouse' ? shut() : open(btn, rows()) } else open(btn, rows()); if (e.detail === 0 && owner === btn) menu.querySelector('button:not(:disabled),input')?.focus() })
+}
+menu.addEventListener('keydown', e => { const k = { ArrowDown: 1, ArrowUp: -1 }[e.key], l = [...menu.querySelectorAll('button:not(:disabled),input')], i = l.indexOf(document.activeElement); if (!k || document.activeElement.type === 'range') return; e.preventDefault(); e.stopPropagation(); l[(i + k + l.length) % l.length]?.focus() })
+const later = () => { timer = setTimeout(() => { if (!menu.contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') shut() }, 180) }
+menu.addEventListener('pointerenter', () => clearTimeout(timer)); menu.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') later() })
+addEventListener('pointerdown', e => { if (owner && !menu.contains(e.target) && !owner.contains(e.target)) shut() }, true)
+export const menuOpen = () => owner
+export function dialog(html, bind) { const d = $('dlg'); d.innerHTML = html; bind?.(d); if (!d.open) d.showModal(); d.onclick = e => { if (e.target === d || e.target.closest('[data-x]')) d.close() }; return d }
+export function save(name, body, type = 'text/plain') { const a = document.createElement('a'); a.href = URL.createObjectURL(body instanceof Blob ? body : new Blob([body], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }
+let quiet
+export function say(t, stay) { const s = $('says'); s.textContent = t; s.style.opacity = 1; clearTimeout(quiet); if (!stay) quiet = setTimeout(() => { s.style.opacity = 0 }, 2600) }
+export function note(html, bind) { const n = $('note'); if (!html) { n.hidden = true; n.textContent = ''; return } n.innerHTML = html; n.hidden = false; bind?.(n); return n }

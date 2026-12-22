@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WarPig</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Explore US House elections on real terrain, and draw and score districts in every state.">
+<meta name="theme-color" content="#333333">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preload" href="fonts/head.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="js/app.js">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header id="top">
+  <button class="sq" id="bLogo" aria-label="About WarPig"><img src="icons/icon.svg" alt="" width="43" height="43"></button>
+  <button class="sq" id="bMaps" aria-label="Saved maps"></button>
+  <button class="sq" id="bLevel" aria-label="Country or state"></button>
+  <button class="sq" id="bYear" aria-label="Election year"></button>
+  <button id="bSource"></button>
+  <h1 id="name">WarPig</h1>
+  <button id="bMargins"><span class="w">Margins</span><span class="i" aria-hidden="true">&#x1F4CA;</span></button>
+  <button id="bSettings"><span class="w">Settings</span><span class="i" aria-hidden="true">&#x2699;&#xFE0F;</span></button>
+  <button id="bCompare"><span class="w">Compare</span><span class="i" aria-hidden="true">&#x2194;&#xFE0F;</span></button>
+  <button id="bCopy"><span class="w">Copy</span><span class="i" aria-hidden="true">&#x1F4DD;</span></button>
+  <button id="bExplore">Explore</button>
+  <button id="bCount" aria-label="Countdown"></button>
+</header>
+<nav id="bar" hidden aria-label="Drawing tools"></nav>
+<main>
+  <aside id="left" hidden aria-label="Drawing panels"></aside>
+  <section id="stage">
+    <svg id="us" viewBox="0 0 975 610" role="group" aria-label="Map of the United States"></svg>
+    <div id="state" hidden><div id="map" tabindex="0" role="application" aria-label="State map"></div>
+      <canvas id="box"></canvas>
+      <div class="rounds r1"><button id="mClose" aria-label="Close this state" title="Close (Esc)">&#x2715;</button><button id="mTopo" aria-label="Topographic map" title="Topographic map (L)" aria-pressed="false"><svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="m2.5 19 6.2-12 4 7.2 2.4-4L21.500 19z"/><path d="m6.700 11 2 1.800 1.900-1.600"/></svg></button><button id="m3d" aria-label="Show in 3D" aria-pressed="false">3D</button><button id="mNorth" aria-label="Turn north up">N</button></div>
+      <div class="rounds r2"><button id="mIn" aria-label="Zoom in">+</button><button id="mFit" aria-label="Show the whole state">&#x27F2;</button><button id="mOut" aria-label="Zoom out">&minus;</button></div>
+      <div id="tilt" hidden><label>Tilt<input type="range" id="tiltV" min="0" max="75"></label><label>Turn<input type="range" id="turnV" min="-180" max="180"></label></div>
+      <div id="says" role="status"></div>
+      <div id="credit"><span id="alt"></span>Terrain: Mapterhorn, USGS</div>
+    </div>
+    <div id="view" hidden></div>
+    <div id="note" hidden></div>
+  </section>
+  <div id="slide"><div class="ticks" id="ticks"></div><input type="range" id="date" aria-label="Election"><output id="dateText"></output></div>
+  <aside id="side"><div id="ring"></div><div id="party"></div><div id="info"></div></aside>
+</main>
+<div id="hover" hidden></div>
+<div id="menu" hidden role="menu"></div>
+<dialog id="dlg"></dialog>
+<button id="fresh" class="go1" hidden>A new version is ready. Update</button>
+<div id="drop" hidden>Drop the file to open it</div>
+<input type="file" id="file" hidden accept=".csv,.txt,.json,.geojson">
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

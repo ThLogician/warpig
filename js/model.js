@@ -1,0 +1,90 @@
+// What the app knows: results, colors, choices and saved maps. No page code in here.
+export const STATES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' }
+export const FIPS = Object.fromEntries('AL01 AK02 AZ04 AR05 CA06 CO08 CT09 DE10 FL12 GA13 HI15 ID16 IL17 IN18 IA19 KS20 KY21 LA22 ME23 MD24 MA25 MI26 MN27 MS28 MO29 MT30 NE31 NV32 NH33 NJ34 NM35 NY36 NC37 ND38 OH39 OK40 OR41 PA42 RI44 SC45 SD46 TN47 TX48 UT49 VT50 VA51 WA53 WV54 WI55 WY56'.split(' ').map(s => [s.slice(2), s.slice(0, 2)]))
+export const YEARS = Array.from({ length: 25 }, (_, i) => 1976 + 2 * i)
+export const congress = y => (y - 1786) / 2
+const DAYS = y => { const d = new Date(y, 10, 1); d.setDate(1 + (8 - d.getDay()) % 7 + 1); return d }   // Tuesday after the first Monday
+export const dayOf = y => DAYS(y)
+export const dateText = y => { const d = DAYS(y), p = n => String(n).padStart(2, '0'), m = p(d.getMonth() + 1), a = p(d.getDate()); return { 0: `${m}/${a}/${y}`, 1: `${a}/${m}/${y}`, 2: `${y}/${m}/${a}` }[S.set.date] }
+
+// ---- choices, remembered in this browser ----
+const KEY = 'warpig', saved = (() => { try { return JSON.parse(localStorage[KEY] || '{}') } catch { return {} } })()
+export const S = {
+  year: 2024, st: null, level: 'us', src: 'past', cmp: null, edit: null, edits: {}, pick: 'D', undo: [], draw: null,
+  margins: { safe: 15, likely: 5, lean: 1 }, dates: [], ...saved,
+  set: { national: 'totals', seats: 'state', flips: 0, pie: 'margins', date: 0, relief: 1, topo: 0, contours: 0, ridges: 0, water: 1, towns: 1, strength: 78, height: 3, neighbors: 0, quality: 'auto', move: 'two', swipe: 'move', asked: 0, met: 0, ...saved.set },
+}
+S.edits ??= {}; S.dates ??= []; if (!YEARS.includes(S.year)) S.year = 2024
+S.st = null; S.edit = null; S.draw = null; S.undo = []
+export const keep = () => { try { localStorage[KEY] = JSON.stringify({ year: S.year, src: S.src, margins: S.margins, set: S.set, dates: S.dates, edits: S.edits, base: S.base }) } catch { /* private window */ } }
+
+// ---- files, fetched once ----
+const got = new Map()
+export const load = path => { if (!got.has(path)) got.set(path, fetch(path).then(r => { if (!r.ok) throw Error(path); return r.json() }).catch(e => { got.delete(path); throw e })); return got.get(path) }
+let H
+export const ready = load('data/house.json').then(j => { H = j })
+
+// ---- colors ----
+export const SHADE = { D: ['#10234E', '#1C408C', '#587CCC', '#8AAFFF', '#949BB3'], R: ['#600E15', '#BE1C29', '#FF5864', '#FF8B98', '#CF8980'] }
+export const TOSS = '#6C6E74', TIE = '#B47BFF', OFF = '#28292F'
+export const GROUPS = ['Current', 'Safe', 'Likely', 'Lean', 'Tilt']
+// m: Democratic lead in points, below zero for Republicans. null: nobody ran against the winner.
+export const group = m => { const a = Math.abs(m), g = S.margins; return a >= g.safe ? 1 : a >= g.likely ? 2 : a >= g.lean ? 3 : 4 }
+export const shade = (m, only) => only ? SHADE[only][0] : m === 0 ? TOSS : SHADE[m > 0 ? 'D' : 'R'][group(m)]
+export const lead = m => m === 0 ? 'Tossup' : `${m > 0 ? 'D' : 'R'} +${Math.abs(m).toFixed(1)}`
+
+// ---- races ----
+const cache = new Map()
+export function past(y, st) {
+  const k = y + st
+  if (!cache.has(k)) cache.set(k, (H[y]?.[st] ?? []).map(([d, total, c]) => {
+    const w = c[0][2], r = c[1], m = r ? (c[0][3] - r[3]) / total * 100 : null
+    return { st, d, total, c, w, m: m === null ? null : (w === 'D' ? 1 : -1) * Math.max(m, .001), only: r ? null : w, who: c[0][1] }
+  }))
+  return cache.get(k)
+}
+export const id = (st, d) => `${st}-${d || 'AL'}`
+export function races(st) {
+  const now = past(S.year, st)
+  if (S.cmp) { const then = past(S.cmp, st); return now.map(r => { const o = then.find(x => x.d === r.d), v = x => x.m ?? (x.w === 'D' ? 100 : -100); return o ? { ...r, m: v(r) - v(o) || .001, only: null, was: o, diff: true } : { ...r, m: 0, only: null, diff: true } }) }
+  const old = past(S.year - 2, st)
+  return now.map(r => {
+    const e = S.src === 'mine' ? S.edits[id(st, r.d)] : undefined, before = old.find(x => x.d === r.d)
+    const x = e === undefined ? r : e === 'off' ? { ...r, off: true, w: null, m: 0, only: null } : { ...r, m: e, only: null, w: e > 0 ? 'D' : e < 0 ? 'R' : null, edited: true }
+    return { ...x, flip: !!(before && x.w && before.w !== x.w && old.length === now.length) }
+  })
+}
+export const fill = r => r.off ? OFF : shade(r.m, r.only)
+export function seats(st) { const c = { D: 0, R: 0, T: 0 }; for (const r of races(st)) if (!r.off) c[r.diff ? (r.m > .01 ? 'D' : r.m < -.01 ? 'R' : 'T') : r.w ?? 'T']++; return c }
+export function stateFill(st) {
+  const { D, R } = seats(st); if (!D && !R) return TOSS
+  if (D === R) return TIE
+  return shade((Math.max(D, R) / (D + R) * 100 - 50) * .9001 * (D > R ? 1 : -1))
+}
+export function tipping() {   // the shift that would take away the winner's majority
+  const all = Object.keys(STATES).flatMap(races).filter(r => r.w), D = all.filter(r => r.w === 'D'), R = all.filter(r => r.w === 'R'), w = D.length > R.length ? D : R
+  const need = Math.floor(all.length / 2) + 1, l = w.map(r => r.m ?? (r.w === 'D' ? 100 : -100)).sort((a, b) => Math.abs(a) - Math.abs(b))
+  return w.length >= need ? l[w.length - need] : 0
+}
+export function shift(points, sts) {
+  const step = {}
+  for (const st of sts) for (const r of races(st)) if (!r.off) { const k = id(st, r.d), m = (r.m ?? (r.w === 'D' ? 100 : -100)) + points; step[k] = S.edits[k]; S.edits[k] = Math.max(-100, Math.min(100, Math.abs(m) < 1e-9 ? 0 : m)) }
+  S.undo.push(step); keep()
+}
+export function put(k, v) { S.undo.push({ [k]: S.edits[k] }); v === undefined ? delete S.edits[k] : S.edits[k] = v; keep() }
+export function back() { const s = S.undo.pop(); if (!s) return; for (const k in s) s[k] === undefined ? delete S.edits[k] : S.edits[k] = s[k]; keep() }
+
+// ---- saved drawings, in this browser's own database ----
+const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi
+export function tidy(m) {   // a map from a file: keep what makes sense, or nothing
+  if (!m || !STATES[m.st] || !['congress', 'upper', 'lower', 'other'].includes(m.level) || !whole(m.n, 2, 250) || !Array.isArray(m.a) || m.a.length % 2 || !m.a.every((v, i) => whole(v, i % 2 ? 0 : 1, i % 2 ? m.n : 1e6))) return null
+  const each = (o, f) => Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => whole(+k, 1, m.n) && f(v))), id = /^[\w-]{1,40}$/.test(m.id) ? m.id : Math.random().toString(36).slice(2, 9), when = v => whole(v, 1, 9e15) ? v : Date.now()
+  return { id, name: String(m.name ?? 'My map').slice(0, 60), st: m.st, level: m.level, n: m.n, a: m.a, names: each(m.names, v => typeof v === 'string' && v.length < 40), colors: each(m.colors, v => /^#[0-9a-f]{6}$/i.test(v)), locked: (Array.isArray(m.locked) ? m.locked : []).filter(k => whole(k, 1, m.n)), lock: !!m.lock, vote: typeof m.vote === 'string' ? m.vote : undefined, shift: Number.isFinite(m.shift) ? m.shift : 0, pins: (Array.isArray(m.pins) ? m.pins : []).filter(q => typeof q?.t === 'string' && Math.abs(q.x) <= 180 && Math.abs(q.y) <= 90).slice(0, 200).map(q => ({ t: q.t.slice(0, 40), x: +q.x, y: +q.y })), created: when(m.created), updated: when(m.updated) }
+}
+export const tidyEdits = o => Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => /^[A-Z]{2}-(\d{1,2}|AL)$/.test(k) && (v === 'off' || Number.isFinite(v) && Math.abs(v) <= 100)))
+const db = new Promise((ok, no) => { const q = indexedDB.open('warpig', 2); q.onupgradeneeded = () => { const d = q.result, have = d.objectStoreNames; if (!have.contains('maps')) d.createObjectStore('maps', { keyPath: 'id' }); if (!have.contains('past')) d.createObjectStore('past', { keyPath: 'k' }) }; q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) })
+const run = async (mode, f, box = 'maps') => { const s = (await db).transaction(box, mode).objectStore(box), q = f(s); return new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) }) }
+export const maps = { all: async () => (await run('readonly', s => s.getAll())).sort((a, b) => b.updated - a.updated), put: m => run('readwrite', s => s.put(m)), del: async k => { await run('readwrite', s => s.delete(k)); await run('readwrite', s => s.delete(span(k)), 'past') } }
+const span = id => IDBKeyRange.bound(id + '|', id + '|\uffff')
+// one dated copy for each day he works on a map, for the last 30 of them
+export const versions = { put: async m => { const t = Date.now(), k = `${m.id}|${new Date(t).toLocaleDateString('en-CA')}`; await run('readwrite', s => s.put({ k, t, a: m.a, n: m.n, names: m.names }), 'past'); const l = await versions.all(m.id); for (const x of l.slice(30)) await run('readwrite', s => s.delete(x.k), 'past') }, all: async id => (await run('readonly', s => s.getAll(span(id)), 'past')).sort((a, b) => b.t - a.t) }
