@@ -60,10 +60,19 @@ async function stateLines() {
 }
 
 // ---- opening and closing a state ----
+// State maps need 3D graphics. Without them he's told why, and stays on the national map, which needs none.
+let able; const graphics = () => able ??= (() => { try { const g = document.createElement('canvas').getContext('webgl2'); g?.getExtension('WEBGL_lose_context')?.loseContext(); return !!g } catch { return false } })()
+class Told extends Error {}   // he has already seen a message, so nothing else needs to say more
+addEventListener('unhandledrejection', e => { if (e.reason instanceof Told) e.preventDefault() })
+async function stay(why) {
+  S.st = null; document.body.classList.remove('instate'); $('us').style.display = ''; $('state').hidden = true; if (!closing) history.replaceState(null, '', home()); await paint()
+  dialog(why ? `<h2>That state didn\u2019t open</h2><p>${esc(why)}</p><p>Check the connection, then try again.</p><div class="row"><button data-x>OK</button></div>` : '<h2>This browser can\u2019t open a state</h2><p>State maps draw real terrain, which needs 3D graphics (WebGL 2). This browser has them turned off or doesn\u2019t have them. The national map still works here.</p><p>On a Mac or PC, open Chrome\u2019s Settings, choose System, turn on \u201CUse graphics acceleration when available,\u201D then relaunch. On a Chromebook, restart it and install any update.</p><div class="row"><button data-x>OK</button></div>'); throw new Told()
+}
 export async function go(st) {
+  if (st && !graphics()) await stay()
   hover(null, 'force'); us.mark(); if (S.draw) await leaveDraw(); const from = S.st; S.st = st; note(null); $('view').hidden = true
   document.body.classList.toggle('instate', !!st); $('us').style.display = st ? 'none' : ''; $('state').hidden = !st
-  if (st) { shownLines = ''; await mapPart(); hooks(); sm.look() } else if (sm) { sm.stopFlight(); sm.set('extra'); sm.set('other'); if (sm.is3d()) sm.solid(false) }
+  if (st) { shownLines = ''; await mapPart().catch(e => stay(/webgl/i.test(e.message) ? '' : e.message)); hooks(); sm.look() } else if (sm) { sm.stopFlight(); sm.set('extra'); sm.set('other'); if (sm.is3d()) sm.solid(false) }
   // one step of history while a state is open, so the Back button or a back swipe closes it instead of leaving
   if (st && !from && !history.state?.in) { history.replaceState(null, '', home()); history.pushState({ in: 1 }, '', '#' + st) } else if (st) history.replaceState(history.state, '', '#' + st); else if (history.state?.in) { closing = true; history.back() } else history.replaceState(null, '', home())
   await paint()
@@ -239,7 +248,7 @@ export async function openHash() {
 }
 async function begin() {
   await ready; await us.setup({ hover, tap: (a, e) => { if (S.edit && a[1] !== null) return edit(a, e); if (e.pointerType === 'mouse' || S.set.national === 'totals' && e.pointerType === '') go(a[0]); else hover(a, e, true) } })
-  const link = () => openHash().catch(e => { dialog(`<h2>That link didn\u2019t open</h2><p>${esc(e.message)}</p><div class="row"><button data-x>OK</button></div>`) })
+  const link = () => openHash().catch(e => { if (e instanceof Told) return true; dialog(`<h2>That link didn\u2019t open</h2><p>${esc(e.message)}</p><div class="row"><button data-x>OK</button></div>`) })
   tick(); const plain = !location.hash; if (!await link()) await paint(); addEventListener('hashchange', link); if (plain && !S.set.met && !location.search.includes('test')) welcome()
   document.body.dataset.ready = 1; setTimeout(() => { import('./statemap.js').catch(() => 0) }, 1500)   // warm up, so the first state opens at once
   if ('launchQueue' in window) launchQueue.setConsumer(async p => { if (p.files?.length) openFile(await p.files[0].getFile()) })
