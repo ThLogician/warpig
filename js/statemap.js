@@ -50,7 +50,7 @@ export async function setup() {
         { id: 'flip', type: 'fill', source: 'area', filter: ['==', ['get', 'd'], -1], paint: { 'fill-pattern': 'flip' } },
         { id: 'topo', type: 'raster', source: 'topo', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0 } },
         { id: 'water', type: 'fill', source: 'water', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#0c1c2b', 'fill-opacity': .9 } },
-        { id: 'streams', type: 'line', source: 'water', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0c1c2b', 'line-opacity': .85, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, .7, 9, 1.8, 12, 3.4] } },
+        { id: 'streams', type: 'line', source: 'water', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#4d93bd', 'line-opacity': 0, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, .7, 9, 1.6, 12, 3] } },
         { id: 'dots', type: 'circle', source: 'dots', paint: { 'circle-color': ['match', ['get', 'g'], 1, '#d8d2c2', 2, '#e8a33c', 3, '#35b8a4', 4, '#c58be0', '#e5df55'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 1.05, 9, 2, 12, 3.6] } },
         { id: 'fine', type: 'line', source: 'fine', minzoom: 7.5, layout: { visibility: 'none' }, paint: { 'line-color': '#000', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 7.5, .12, 10, .45], 'line-width': .7 } },
         { id: 'county', type: 'line', source: 'county', paint: { 'line-color': '#000', 'line-opacity': .4, 'line-width': 1 } },
@@ -62,7 +62,7 @@ export async function setup() {
         { id: 'over', type: 'line', source: 'over', layout: { 'line-join': 'round' }, paint: { 'line-color': '#7fe0ff', 'line-width': 1.8 } },
         { id: 'mask', type: 'fill', source: 'mask', paint: { 'fill-color': '#000', 'fill-antialias': false } },
         { id: 'cnames', type: 'symbol', source: 'cnames', minzoom: 7.4, layout: { 'icon-image': ['get', 'i'], 'icon-padding': 3 } },
-        { id: 'towns', type: 'symbol', source: 'towns', layout: { 'icon-image': ['get', 'i'], 'icon-anchor': 'left', 'icon-offset': [-6, 0], 'icon-padding': 2, 'symbol-sort-key': ['get', 'k'] } },
+        { id: 'towns', type: 'symbol', source: 'towns', layout: { 'icon-image': ['get', 'i'], 'icon-anchor': ['case', ['has', 'e'], 'right', 'left'], 'icon-offset': ['case', ['has', 'e'], ['literal', [6, 0]], ['literal', [-6, 0]]], 'icon-padding': 2, 'symbol-sort-key': ['get', 'k'] } },
         { id: 'pins', type: 'symbol', source: 'pins', layout: { 'icon-image': ['get', 'i'], 'icon-anchor': 'left', 'icon-offset': [-10, 0], 'icon-allow-overlap': true } },
         { id: 'names', type: 'symbol', source: 'names', layout: { 'icon-image': ['get', 'i'], 'icon-padding': 1, 'symbol-sort-key': ['get', 'k'], 'icon-rotation-alignment': 'viewport', 'icon-pitch-alignment': 'viewport' } },
       ],
@@ -84,11 +84,11 @@ export async function setup() {
 export function zoom(by, p, ms = 0) { const z = Math.max(home ? home.zoom - .4 : 4, Math.min(16, map.getZoom() + Math.log2(by))); map.easeTo({ zoom: z, duration: ms, ...(p ? { around: map.unproject([p.x, p.y]) } : {}) }) }
 export const middle = () => ({ x: $('map').clientWidth / 2, y: $('map').clientHeight / 2 })
 // Labels are drawn once each: n district, t town, c county, p landmark
-const LABEL = { n: ['700 34px', '#fff', 9, 0], t: ['400 25px', '#f4f1ea', 6, 16], c: ['400 23px', '#c9c4b8', 6, 0], p: ['700 25px', '#ffd9a0', 7, 24] }
+const LABEL = { n: ['700 34px', '#fff', 9, 0], t: ['400 25px', '#f4f1ea', 6, 16], u: ['400 25px', '#f4f1ea', 6, 16], c: ['400 23px', '#c9c4b8', 6, 0], p: ['700 25px', '#ffd9a0', 7, 24] }
 function tag(t, k) {
   const c = document.createElement('canvas'), x = c.getContext('2d'), [size, ink, halo, dot] = LABEL[k], f = `${size} Cabin, sans-serif`; x.font = f; c.width = Math.ceil(x.measureText(t).width) + 16 + dot; c.height = k === 'n' ? 46 : 36
-  const X = c.width / 2 + dot / 2, Y = c.height / 2 + 1; x.font = f; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = halo; x.strokeStyle = 'rgba(0,0,0,.72)'; x.strokeText(t, X, Y); x.fillStyle = ink; x.fillText(t, X, Y)
-  if (dot) { x.beginPath(); x.lineWidth = 4; if (k === 't') x.arc(11, Y - 1, 5, 0, 7); else for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 5 : 11; x.lineTo(16 + r * Math.cos(a), Y - 1 + r * Math.sin(a)) } x.closePath(); x.stroke(); x.fill() }
+  const X = c.width / 2 + (k === 'u' ? -dot : dot) / 2, Y = c.height / 2 + 1; x.font = f; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = halo; x.strokeStyle = 'rgba(0,0,0,.72)'; x.strokeText(t, X, Y); x.fillStyle = ink; x.fillText(t, X, Y)
+  if (dot) { x.beginPath(); x.lineWidth = 4; if (k !== 'p') x.arc(k === 't' ? 11 : c.width - 11, Y - 1, 5, 0, 7); else for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 5 : 11; x.lineTo(16 + r * Math.cos(a), Y - 1 + r * Math.sin(a)) } x.closePath(); x.stroke(); x.fill() }
   return { width: c.width, height: c.height, data: new Uint8Array(x.getImageData(0, 0, c.width, c.height).data.buffer) }
 }
 export const size = g => { let t = 0; for (const p of g.type === 'Polygon' ? [g.coordinates] : g.coordinates) { const r = p[0]; let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1]; t += Math.abs(a) } return t }
@@ -124,7 +124,7 @@ export function fit(shape, st, ms = 0) {   // frame the real outline as it will 
   const polys = shape.type === 'Polygon' ? [shape.coordinates] : shape.coordinates, pts = []
   for (const p of polys) for (let i = 0; i < p[0].length; i += p[0].length > 400 ? 5 : 1) { const [x, y] = p[0][i]; if (!(st === 'AK' && x > 0) && !(st === 'HI' && x < -161)) { const m = gl.MercatorCoordinate.fromLngLat([x, y]); pts.push([m.x, m.y]) } }
   const xs = pts.map(p => p[0]); const mid = (xs.reduce((a, b) => Math.min(a, b), 9) + xs.reduce((a, b) => Math.max(a, b), -9)) / 2
-  now = st; home = { pts, few: pts.filter((_, i) => i % Math.ceil(pts.length / 260) === 0).map(([x, y]) => new gl.MercatorCoordinate(x, y).toLngLat()), tilt: st === 'AK' || st === 'HI' ? 0 : (mid * 360 - 180 + 96) * .6 }; look(); goHome(ms); around(st)
+  now = st; home = { pts, zoom: 0, few: pts.filter((_, i) => i % Math.ceil(pts.length / 260) === 0).map(([x, y]) => new gl.MercatorCoordinate(x, y).toLngLat()), tilt: st === 'AK' || st === 'HI' ? 0 : (mid * 360 - 180 + 96) * .6 }; look(); goHome(ms); around(st)
 }
 function frame(bearing) {
   const t = bearing * Math.PI / 180, c = Math.cos(t), s = Math.sin(t); let a = 9, b = 9, x = -9, y = -9
@@ -137,7 +137,7 @@ function aim(bearing, pitch) {   // tilted land takes less room, so measure it w
   for (let i = 0; i < 6; i++) { map.jumpTo({ center, zoom, bearing, pitch }); let a = 1e9, b = 1e9, x = -1e9, y = -1e9; for (const q of home.few) { const p = map.project(q); if (p.x < a) a = p.x; if (p.x > x) x = p.x; if (p.y < b) b = p.y; if (p.y > y) y = p.y } center = map.unproject([(a + x) / 2 + 28 - left / 2, (b + y) / 2]); zoom += Math.log2(Math.min(w / (x - a), h / (y - b))) * .85 }
   map.jumpTo(was); measuring = false; return { center, zoom }
 }
-export function goHome(ms = 500) { if (!home || !$('map').clientWidth) return; map.resize(); const bearing = up ? 0 : home.tilt, c = three ? aim(bearing, 58) : frame(bearing); home.zoom = c.zoom; map.easeTo({ ...c, bearing, pitch: three ? 58 : 0, duration: ms }); if (three) setTimeout(sliders, ms + 50) }
+export function goHome(ms = 500) { if (!home || !$('map').clientWidth) return; map.resize(); const bearing = up ? 0 : home.tilt, c = three ? aim(bearing, 58) : frame(bearing); if (Math.abs(home.zoom - c.zoom) > .01 || !home.zoom) { home.zoom = c.zoom; look() } map.easeTo({ ...c, bearing, pitch: three ? 58 : 0, duration: ms }); if (three) setTimeout(sliders, ms + 50) }
 export const north = () => { up = !up; $('mNorth').setAttribute('aria-pressed', up); goHome(400) }
 export const is3d = () => three
 export function solid(v) { three = v; $('m3d').setAttribute('aria-pressed', v); $('tilt').hidden = !v; map.setTerrain(v ? { source: 'dem', exaggeration: S.set.height } : null); map.setPixelRatio(ratio()); goHome(900) }
@@ -146,7 +146,7 @@ $('tiltV').oninput = e => map.jumpTo({ pitch: +e.target.value }); $('turnV').oni
 let tiles = ''
 export function look() {
   if (!map) return; const s = S.set, T = s.topo, [lo, hi] = LAND[now], see = (l, v) => map.setLayoutProperty(l, 'visibility', v ? 'visible' : 'none')
-  see('hills', s.relief || T); see('tint', T); for (const l of ['water', 'streams']) { see(l, s.water || T); map.setPaintProperty(l, l === 'water' ? 'fill-color' : 'line-color', T ? '#2f6f9f' : '#0c1c2b') } see('towns', s.towns); see('cnames', s.towns)
+  see('hills', s.relief || T); see('tint', T); for (const l of ['water', 'streams']) see(l, s.water || T); map.setPaintProperty('water', 'fill-color', T ? '#2f6f9f' : '#1e4e6c'); map.setPaintProperty('streams', 'line-color', T ? '#2f6f9f' : '#4d93bd'); const z = home?.zoom ?? 6; map.setPaintProperty('streams', 'line-opacity', T ? .9 : ['interpolate', ['linear'], ['zoom'], z + .35, 0, z + 1.1, .75]); see('towns', s.towns); see('cnames', s.towns)
   if (T) map.setPaintProperty('tint', 'color-relief-color', ['interpolate', ['linear'], ['elevation'], ...RAMP.flatMap(([t, c]) => [(lo + (hi - lo) * t) / 3.28084, c])])
   const c = T || s.contours, r = s.ridges, t = `topo://{z}-{x}-{y}/${c ? 1 : 0}${r ? 1 : 0}${hi - lo < 1000 ? 10 : hi - lo < 2500 ? 5 : 1}`; see('topo', c || r); if ((c || r) && t !== tiles) { tiles = t; map.getSource('topo').setTiles([t]) }
   for (const l of ['area', 'units']) map.setPaintProperty(l, 'fill-opacity', pale ? .12 : T ? controls.drawing ? .3 : 0 : s.strength / 100); map.setPaintProperty('lines', 'line-width', ['interpolate', ['linear'], ['zoom'], 6, T ? 2.6 : 1.8, 10, T ? 4.4 : 3.6])
@@ -159,7 +159,7 @@ async function around(st) {
   const point = (i, x, y, more) => ({ type: 'Feature', properties: { i, ...more }, geometry: { type: 'Point', coordinates: [x, y] } })
   const un = (r, q) => { const o = []; let x = 0, y = 0; for (let i = 0; i < r.length; i += 2) o.push([(x += r[i]) / q, (y += r[i + 1]) / q]); return o }
   load(`data/water/${st}.json`).then(w => { if (near === st) set('water', { type: 'FeatureCollection', features: [...w.p.map(p => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: p.map(r => un(r, w.q)) } })), ...w.l.map(([n, r]) => ({ type: 'Feature', properties: { n }, geometry: { type: 'LineString', coordinates: un(r, w.q) } }))] }) }).catch(() => 0)
-  load('data/towns.json').then(t => { if (near !== st) return; const z = Math.floor(home.zoom); map.setFilter('towns', ['<=', ['get', 'l'], ['step', ['zoom'], 0, z + 1, 1, z + 2, 2, z + 3, 3, z + 4, 4]]); set('towns', { type: 'FeatureCollection', features: t[st].map(([n, x, y, l], k) => point('t:' + n, x / 1e3, y / 1e3, { l, k })) }) }).catch(() => 0)
+  load('data/towns.json').then(t => { if (near !== st) return; const z = Math.floor(home.zoom), xs = home.few.map(p => p.lng).filter(x => x < 0).sort((a, b) => a - b), edge = (xs.at(-1) - (xs.at(-1) - xs[0]) * .07) * 1e3; map.setFilter('towns', ['<=', ['get', 'l'], ['step', ['zoom'], 0, z + 1, 1, z + 2, 2, z + 3, 3, z + 4, 4]]); set('towns', { type: 'FeatureCollection', features: t[st].map(([n, x, y, l], k) => x > edge ? point('u:' + n, x / 1e3, y / 1e3, { l, k, e: 1 }) : point('t:' + n, x / 1e3, y / 1e3, { l, k })) }) }).catch(() => 0)
   counties ??= await load('data/counties.json'); if (near !== st) return; const f = Object.keys(FIPS).find(k => FIPS[k] === st); set('cnames', { type: 'FeatureCollection', features: counties.objects.counties.geometries.filter(g => String(g.id).padStart(5, '0').startsWith(f)).map(g => { const at = spot(feature(counties, g).geometry); return at && point('c:' + g.properties.name, ...at) }).filter(Boolean) })
 }
 // How high is the land under the pointer?

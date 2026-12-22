@@ -7,6 +7,7 @@ export const signed = (n, d = 1) => Math.abs(n) < .5 * 10 ** -d ? (0).toFixed(d)
 const menu = $('menu'); let owner = null, timer
 export function shut() { if (owner && menu.contains(document.activeElement)) owner.focus?.(); if (owner) owner.setAttribute('aria-expanded', 'false'); owner = null; menu.hidden = true }
 // rows: { t, s?, on?, off?, cut?, go }  or  { html, bind }
+export const enter = () => menu.querySelector('button:not(:disabled),input')?.focus()   // for a menu opened from the keyboard
 export function open(btn, rows) {
   shut(); clearTimeout(timer); owner = btn; btn.setAttribute('aria-expanded', 'true'); menu.textContent = ''
   for (const r of rows) {
@@ -16,14 +17,14 @@ export function open(btn, rows) {
     if (r.cut) e.classList.add('cut'); menu.append(e)
   }
   menu.hidden = false; const b = btn.getBoundingClientRect(), m = menu.getBoundingClientRect()
-  menu.style.left = `${Math.max(4, Math.min(b.left, innerWidth - m.width - 4))}px`; menu.style.top = `${Math.min(b.bottom, innerHeight - 60)}px`
+  menu.style.left = `${Math.max(4, Math.min(b.left, innerWidth - m.width - 4))}px`; menu.style.top = `${Math.max(4, Math.min(b.bottom, innerHeight - m.height - 8))}px`
 }
 // Opens under a mouse at once. By touch the first tap opens it, and tapping again steps to the next choice.
 export function menuButton(btn, rows, step) {
   btn.setAttribute('aria-haspopup', 'menu'); btn.setAttribute('aria-expanded', 'false')
   btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { clearTimeout(timer); open(btn, rows()) } })
   btn.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') later() })
-  btn.addEventListener('click', e => { const was = owner === btn; if (e.pointerType === 'mouse' || was) { if (step) { step(e); if (was || e.pointerType === 'mouse') open(btn, rows()) } else was && e.pointerType !== 'mouse' ? shut() : open(btn, rows()) } else open(btn, rows()); if (e.detail === 0 && owner === btn) menu.querySelector('button:not(:disabled),input')?.focus() })
+  btn.addEventListener('click', e => { const was = owner === btn; if (e.pointerType === 'mouse' || was) { if (step) { step(e); if (was || e.pointerType === 'mouse') open(btn, rows()) } else was && e.pointerType !== 'mouse' ? shut() : open(btn, rows()) } else open(btn, rows()); if (e.detail === 0 && owner === btn) enter() })
 }
 menu.addEventListener('keydown', e => { const k = { ArrowDown: 1, ArrowUp: -1 }[e.key], l = [...menu.querySelectorAll('button:not(:disabled),input')], i = l.indexOf(document.activeElement); if (!k || document.activeElement.type === 'range') return; e.preventDefault(); e.stopPropagation(); l[(i + k + l.length) % l.length]?.focus() })
 const later = () => { timer = setTimeout(() => { if (!menu.contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') shut() }, 180) }

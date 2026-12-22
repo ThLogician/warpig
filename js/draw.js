@@ -2,7 +2,7 @@
 import { S, STATES, FIPS, SHADE, TOSS, shade, lead, maps, versions, keep, congress } from './model.js'
 // dialogs and layers that aren't needed on every visit
 export const kit = f => async (...a) => (await import('./kit.js'))[f](...a)
-import { $, esc, num, pct, signed, dialog, save, say, note, open, shut, menuOpen } from './ui.js'
+import { $, esc, num, pct, signed, dialog, save, say, note, open, shut, enter, menuOpen } from './ui.js'
 import * as sm from './statemap.js'
 import { land, Plan, unrle, rle, lineOf, borders, shares, voteName, voteParts, votesOf, hasVote, lean, pviText, Score } from './plan.js'
 import * as side from './side.js'
@@ -216,7 +216,7 @@ addEventListener('pointerup', () => { if (held && sm.controls) { sm.controls.bor
 $('bar').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset
   if (d.lvl) { level = d.lvl; marks() } else if (d.tool) { if (held && performance.now() - held > 350) { held = 0; return } held = 0; setTool(d.tool) } else if (d.do) d.do === 'undo' ? undo() : redo(); else if (d.v) setView(d.v)
-  else if (d.m === 'wide') { document.body.classList.toggle('wide'); requestAnimationFrame(() => sm.goHome(0)) } else if (d.m) { if (b.getAttribute('aria-expanded') === 'true') return shut(); open(b, { tools: toolsMenu, actions: actionsMenu, brush: brushMenu, all: () => [...VIEWS.map(([k, t]) => ({ t, on: view === k, go: () => setView(k) })), ...toolsMenu().map((r, i) => i ? r : { ...r, cut: true }), ...actionsMenu().map((r, i) => i ? r : { ...r, cut: true })] }[d.m]()) }
+  else if (d.m === 'wide') { document.body.classList.toggle('wide'); requestAnimationFrame(() => sm.goHome(0)) } else if (d.m) { if (b.getAttribute('aria-expanded') === 'true') return shut(); open(b, { tools: toolsMenu, actions: actionsMenu, brush: brushMenu, all: () => [...VIEWS.map(([k, t]) => ({ t, on: view === k, go: () => setView(k) })), ...toolsMenu().map((r, i) => i ? r : { ...r, cut: true }), ...actionsMenu().map((r, i) => i ? r : { ...r, cut: true })] }[d.m]()); if (e.detail === 0) enter() }
 })
 const brushMenu = () => [[1, 'One precinct'], [2, 'Small'], [3, 'Medium'], [4, 'Large'], [5, 'Box']].map(([n, t]) => ({ t, on: brush === n, go: () => { brush = n; if (tool === 'move') setTool('paint') } }))
 const zoomTo = l => { const b = [1e9, 1e9, -1e9, -1e9]; for (const i of l) for (const p of L.shapes[i]) for (const [x, y] of p[0]) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y) } setView('map'); sm.set('extra', { type: 'FeatureCollection', features: l.slice(0, 4000).map(i => ({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: L.shapes[i] } })) }); setTimeout(() => sm.set('extra'), 5000); sm.map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 90, maxZoom: 12, duration: 700, bearing: sm.map.getBearing(), pitch: sm.map.getPitch() }) }
