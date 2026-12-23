@@ -8,10 +8,11 @@ House elections on real terrain, and district drawing for all 50 states. It runs
 
 ## What it does
 
-- **Explore.** Every US House election from 1976 to 2024, by state and by district, with margins, a seat chart, comparisons between years, and "what if" editing. Up close, today's lines are exact to the census block. One tap shades every precinct by how it voted.
-- **See the land.** Shaded relief everywhere. A topographic map with elevation colors, contour lines, ridgelines and rivers. A street map, day or night, with parks, places and buildings. Tilt any state into 3D, or fly over Virginia.
-- **Draw.** Paint congressional, state senate, state house or any other districts by county, city, precinct or census block. All 8,126,956 blocks of the 2020 Census are here, so a precinct can be split, and real maps open exactly as the law draws them. Start from today's map, a blank one, or the lines used in any election since 1976.
+- **Explore.** Every US House election from 1976 to 2024, by state and by district, with margins, a seat chart, comparisons between years, and "what if" editing. Up close, today's lines are exact to the census block. One tap shades every precinct by how it voted, from 2008 to 2024.
+- **See the land.** Shaded relief everywhere. A topographic map with elevation colors, contour lines, ridgelines and rivers. A street map, day or night, with parks, places and buildings. Tilt any state into 3D and the buildings stand up with it, on every background, or fly over Virginia.
+- **Draw.** Paint congressional, state senate, state house or any other districts by county, city, precinct or census block. All 8,126,956 blocks of the 2020 Census are here, so a precinct can be split, and real maps open exactly as the law draws them. It all works in 3D too: tap a building to paint the place it stands on. Start from today's map, a blank one, or the lines used in any election since 1976.
 - **Check the rules.** What each of the 50 states asks of its districts, for Congress and both chambers, with links to the law. See how today's map does, or keep the checker open while you draw. It's a guide, not legal advice.
+- **Count.** Turn on population numbers for counties, cities, precincts and census blocks, one by one or all together.
 - **Measure.** People, votes, compactness, split counties, PVI, highest and lowest points, and the five ratings Dave's Redistricting publishes, worked out with its formulas.
 - **Play.** Twelve challenges for every state and 24 more in four packs, with medals, records, achievements, a new challenge every day, and map styles to unlock. A computer found a winning map for every goal first, so none is impossible.
 - **And more.** Virginia's maps since 1789, a simulated election night, and what-if voting systems.
@@ -22,7 +23,7 @@ Two fingers move the map and one finger paints. The hand and brush buttons work 
 
 There is no account and no tracking, and your maps never leave your own browser unless you share them. "Save Everything to a File" makes a backup. Precinct and block assignment files open here and in Dave's Redistricting, split precincts included.
 
-Two parts of the background come from other sites as you look around: streets from OpenFreeMap, only while Streets is on, and terrain outside Virginia from Mapterhorn.
+Two parts of the background come from other sites as you look around: streets and 3D buildings from OpenFreeMap, only while Streets or 3D is on, and terrain outside Virginia from Mapterhorn.
 
 ## Run it yourself
 
@@ -36,13 +37,15 @@ WarPig isn't affiliated with any of these projects.
 | --- | --- | --- |
 | Ideas and layout | [JacksonJude's Election Map](https://map.jacksonjude.com) and [Dave's Redistricting](https://davesredistricting.org) | None of their code or art is used, except the scoring formulas below |
 | Precinct shapes, people and votes (`data/units`) | [Dave's Redistricting, vtd_data](https://github.com/dra2020/vtd_data) version 08, with data from VEST, Redistricting Data Hub, Steve Gerontakis with John Mifflin (2008) and Ryne Rohla/Decision Desk HQ (2012) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See `data/LICENSE.md` |
+| Votes from 2022 on (`data/recent`) | This data was obtained from the [Redistricting Data Hub](https://redistrictingdatahub.org), by way of Dave's vtd_data | [Its own terms](https://redistrictingdatahub.org/terms-and-conditions/): noncommercial, nonpartisan, not for gerrymandering, not for sale, and each person has to agree first. See `data/LICENSE.md` |
 | Scoring formulas (`js/scores.js`) | [dra-analytics](https://github.com/dra2020/dra-analytics) | MIT |
 | House results | MIT Election Data and Science Lab | Open data |
 | Past district lines | Jeffrey B. Lewis, Brandon DeVine, Lincoln Pitcher and Kenneth C. Martis, [UCLA](https://cdmaps.polisci.ucla.edu) | Free to use with credit |
 | Census blocks, and the precincts built from them (`data/blocks`, `data/shapes`, `data/cuts`) | US Census Bureau, grouped into Dave's precincts and fitted to its totals | CC BY-SA 4.0, like the precincts |
 | Today's lines, block by block (`data/official`) | US Census Bureau block equivalency files | Public domain |
-| 2020 Census, city limits, rivers and lakes, state and county shapes | US Census Bureau | Public domain |
-| Streets | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [OpenMapTiles](https://openmaptiles.org) and [OpenFreeMap](https://openfreemap.org) | [ODbL](https://opendatacommons.org/licenses/odbl/) for the data, CC BY 4.0 for the tile design |
+| 2020 Census, population by place (`data/people`), city limits, rivers and lakes, state and county shapes | US Census Bureau | Public domain |
+| Streets and buildings | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [OpenMapTiles](https://openmaptiles.org) and [OpenFreeMap](https://openfreemap.org) | [ODbL](https://opendatacommons.org/licenses/odbl/) for the data, CC BY 4.0 for the tile design |
+| Icons (`js/icons.js`) | [Lucide](https://lucide.dev) | ISC, with parts from Feather under MIT. See `lib/lucide-LICENSE.txt` |
 | Place marks on the street map | [Maki](https://labs.mapbox.com/maki-icons/) | CC0 |
 | What each state's law asks | [National Conference of State Legislatures](https://www.ncsl.org/elections-and-campaigns/2020-redistricting-criteria), [Loyola Law School](https://redistricting.lls.edu) and the laws themselves, checked December 2026 | Facts, in our own words |
 | Rivers outside Virginia | [Natural Earth](https://www.naturalearthdata.com) | Public domain |

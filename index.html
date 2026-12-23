@@ -20,6 +20,8 @@
   <button class="sq" id="bLevel" aria-label="Country or state"></button>
   <button class="sq" id="bYear" aria-label="Election year"></button>
   <button id="bSource"></button>
+  <button class="sq" id="bName" aria-label="Rename this map" title="Rename this map" hidden></button>
+  <span id="kept" hidden></span>
   <h1 id="name">WarPig</h1>
   <button id="bMargins"><span class="w">Margins</span><span class="i" aria-hidden="true">&#x1F4CA;</span></button>
   <button id="bSettings"><span class="w">Settings</span><span class="i" aria-hidden="true">&#x2699;&#xFE0F;</span></button>
@@ -30,6 +32,7 @@
 </header>
 <nav id="bar" hidden aria-label="Drawing tools"></nav>
 <main>
+  <nav id="rail" hidden aria-label="Panels"></nav>
   <aside id="left" hidden aria-label="Drawing panels"></aside>
   <section id="stage">
     <svg id="us" viewBox="0 0 975 610" role="group" aria-label="Map of the United States"></svg>
@@ -46,6 +49,7 @@
     <div id="note" hidden></div>
   </section>
   <div id="slide"><div class="ticks" id="ticks"></div><input type="range" id="date" aria-label="Election"><output id="dateText"></output></div>
+  <button id="fold" aria-label="Hide the details" title="Hide the details"><svg class="ln" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
   <aside id="side"><div id="ring"></div><div id="party"></div><div id="info"></div></aside>
 </main>
 <section id="play" hidden aria-label="Challenges"></section>

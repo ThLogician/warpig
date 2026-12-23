@@ -10,7 +10,7 @@ gl.setWorkerUrl(new URL('../lib/maplibre-gl-worker.js', import.meta.url).href)
 export let map, controls, on = {}
 let home, three = false, up = false, shipped, flatTile, slow = 0, now = 'VA', measuring = false
 // The street map's lettering, kept with the app so names need no outside font server
-const FONTS = Object.fromEntries([['Roboto', 'roboto'], ['Roboto Medium', 'roboto-medium'], ['Roboto Italic', 'roboto-italic']].map(([n, f]) => [n, [[f, ['U+0000-00FF', 'U+0131', 'U+0152-0153', 'U+02BB-02BC', 'U+02C6', 'U+02DA', 'U+02DC', 'U+2000-206F', 'U+20AC', 'U+2122', 'U+2191', 'U+2193', 'U+2212', 'U+2215', 'U+FEFF', 'U+FFFD']], [f + '-ext', ['U+0100-02BA', 'U+02BD-02C5', 'U+02C7-02CC', 'U+02CE-02D7', 'U+02DD-02FF', 'U+1E00-1E9F', 'U+1EF2-1EFF', 'U+2020', 'U+20A0-20AB', 'U+20AD-20C0', 'U+2113']]].map(([k, r]) => ({ url: new URL(`../fonts/${k}.woff2`, import.meta.url).href, 'unicode-range': r }))]))
+const FONTS = Object.fromEntries([['Roboto', 'roboto'], ['Roboto Medium', 'roboto-medium'], ['Roboto Italic', 'roboto-italic']].map(([n, f]) => [n, [[f, ['U+0000-00FF', 'U+0131', 'U+0152-0153', 'U+02BB-02BC', 'U+02C6', 'U+02DA', 'U+02DC', 'U+2000-206F', 'U+20AC', 'U+2122', 'U+2191', 'U+2193', 'U+2212', 'U+2215', 'U+FEFF', 'U+FFFD']], [f + '-ext', ['U+0100-02BA', 'U+02BD-02C5', 'U+02C7-02CC', 'U+02CE-02D7', 'U+02DD-02FF', 'U+1E00-1E9F', 'U+1EF2-1EFF', 'U+2020', 'U+20A0-20AB', 'U+20AD-20C0', 'U+2113']]].map(([k, r]) => ({ url: new URL(`../fonts/${k}.woff2`, import.meta.url).href, 'unicode-range': r }))]).concat([['Cabin', 'cabin'], ['Cabin Bold', 'cabin-bold']].map(([n, f]) => [n, [{ url: new URL(`../fonts/${f}.woff2`, import.meta.url).href, 'unicode-range': ['U+0000-FFFF'] }]])))
 const NEAR = 9, SOON = 8   // from 9 in, exploring shows exact lines. They start loading at 8
 const EMPTY = { type: 'FeatureCollection', features: [] }, REMOTE = 'https://tiles.mapterhorn.com/'
 const flat = async () => { if (!flatTile) { const c = new OffscreenCanvas(512, 512), x = c.getContext('2d'); x.fillStyle = 'rgb(128,0,0)'; x.fillRect(0, 0, 512, 512); flatTile = await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer() } return flatTile.slice(0) }
@@ -23,7 +23,8 @@ gl.addProtocol('dem', async (q, abort) => {
   return { data: await r.arrayBuffer() }
 })
 // Precincts, blocks and district lines come from the map worker as tiles. wp://kind/state/turn/z/x/y
-gl.addProtocol('wp', async q => { const [kind, st, , z, x, y] = q.url.slice(5).split('/'); return { data: await shapes({ do: 'tile', kind, st, z: +z, x: +x, y: +y }) } })
+const FEED = { u: 'units', b: 'blocks', d: 'dist', a: 'seats', n: 'counts', h: 'house', k: 'house', j: 'house' }
+gl.addProtocol('wp', async q => { const [kind, st, , z, x, y] = q.url.slice(5).split('/'); return { data: await shapes({ do: 'tile', kind, st, z: +z, x: +x, y: +y }, [], () => { miss(FEED[kind], { z: +z, x: +x, y: +y }); sorry(FEED[kind]) }) } })
 const cut = (kind, st, turn, more) => ({ type: 'vector', tiles: [`wp://${kind}/${st}/${turn}/{z}/{x}/{y}`], minzoom: 0, maxzoom: 14, ...more })
 // Contour lines and ridgelines are drawn from the same height tiles by a background worker, so they cover every state
 let artist, asked = 0; const waiting = new Map()
@@ -35,6 +36,8 @@ gl.addProtocol('topo', async q => { const [k, f] = q.url.slice(7).split('/'), [z
 // Lowest and highest land in each state, in feet
 const LAND = Object.fromEntries('AK0-20235 AL0-2408 AR59-2725 AZ79-12630 CA0-14491 CO3366-14432 CT0-2451 DE0-449 FL0-433 GA0-4782 HI0-13791 IA486-1663 ID725-12656 IL256-1227 IN335-1250 KS702-4040 KY257-4139 LA0-489 MA0-3491 MD0-3368 ME0-5264 MI571-2013 MN597-2297 MO112-1772 MS0-748 MT1870-12733 NC0-6681 ND778-3461 NE846-5428 NH0-6283 NJ0-1803 NM2877-13156 NV482-13130 NY0-5336 OH223-1547 OK302-4975 OR0-11234 PA0-3210 RI0-810 SC0-3550 SD965-7175 TN177-6644 TX0-8630 UT2428-13447 VA0-5729 VT92-4391 WA0-14408 WI407-1947 WV167-4864 WY3153-13798'.split(' ').map(s => [s.slice(0, 2), s.slice(2).split('-').map(Number)]))
 const RAMP = [[0, '#2c5a44'], [.03, '#3f7350'], [.09, '#6f955b'], [.18, '#a9a866'], [.32, '#bd9a5e'], [.5, '#a06f47'], [.72, '#86695c'], [.88, '#a79d97'], [1, '#efebe5']]
+// Buildings stand a little taller from afar, where true height would be a pixel or two
+const RISE = k => ['interpolate', ['linear'], ['zoom'], 13, ['*', 1.9, ['get', k]], 15.2, ['*', 1.15, ['get', k]], 16.5, ['get', k]]
 const light = () => S.set.quality === 'light' || S.set.quality === 'auto' && slow > 0
 const ratio = () => Math.min(devicePixelRatio || 1, light() ? 1 : S.set.quality === 'full' ? 3 : 2)
 export async function setup() {
@@ -47,7 +50,7 @@ export async function setup() {
       version: 8, 'font-faces': FONTS, sources: {
         dem: { type: 'raster-dem', tiles: ['dem://{z}-{x}-{y}'], tileSize: 512, encoding: 'terrarium', maxzoom: 13, minzoom: 2 }, hills: { type: 'raster-dem', tiles: ['dem://{z}-{x}-{y}'], tileSize: 512, encoding: 'terrarium', maxzoom: 14, minzoom: 2 },
         topo: { type: 'raster', tiles: ['topo://{z}-{x}-{y}/001'], tileSize: 512, minzoom: 2, maxzoom: 14 }, water: src(), towns: src(), cnames: src(), pins: src(), over: src(), dots: src(),
-        land: src(), area: { ...src(), promoteId: 'd' }, units: cut('u', '-', 0), blocks: cut('b', '-', 0, { minzoom: 12 }), dist: cut('d', '-', 0), seats: cut('a', '-', 0), pieces: src(), land2: src(), mask2: src(), lines: src(), mask: src(), extra: src(), spot: src(), other: src(), names: src() },
+        land: src(), area: { ...src(), promoteId: 'd' }, units: cut('u', '-', 0), blocks: cut('b', '-', 0, { minzoom: 12 }), dist: cut('d', '-', 0), seats: cut('a', '-', 0), pieces: src(), land2: src(), mask2: src(), lines: src(), mask: src(), extra: src(), spot: src(), other: src(), names: src(), house: cut('h', '-', 0, { minzoom: 13 }), pop: src(), counts: cut('n', '-', 0, { minzoom: 12 }) },
       layers: [
         { id: 'bg', type: 'background', paint: { 'background-color': '#000' } },
         { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': '#6f7178', 'fill-antialias': false } }, { id: 'land2', type: 'fill', source: 'land2', minzoom: SOON, paint: { 'fill-color': '#6f7178', 'fill-antialias': false } },
@@ -77,15 +80,17 @@ export async function setup() {
         { id: 'other', type: 'line', source: 'other', layout: { 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 2.2, 'line-dasharray': [2.5, 1.6] } },
         { id: 'pick', type: 'line', source: 'area', filter: ['==', ['get', 'd'], -1], paint: { 'line-color': '#fff', 'line-width': 2.6 } },
         { id: 'over', type: 'line', source: 'over', layout: { 'line-join': 'round' }, paint: { 'line-color': '#7fe0ff', 'line-width': 1.8 } },
+        ...[['tall', 'p'], ['tallb', 'b']].map(([id, l]) => ({ id, type: 'fill-extrusion', source: 'house', 'source-layer': l, minzoom: 13, layout: { visibility: 'none', 'fill-extrusion-roof-shape': ['match', ['get', 'r'], 1, 'hipped', 'flat'] }, paint: { 'fill-extrusion-color': '#ddd', 'fill-extrusion-height': RISE('h'), 'fill-extrusion-base': RISE('b'), 'fill-extrusion-ambient-occlusion-wall-intensity': .35, 'fill-extrusion-ambient-occlusion-wall-radius': 5 } })),
         { id: 'mask', type: 'fill', source: 'mask', paint: { 'fill-color': '#000', 'fill-antialias': false } }, { id: 'mask2', type: 'fill', source: 'mask2', minzoom: SOON, paint: { 'fill-color': '#000', 'fill-antialias': false } },
         { id: 'cnames', type: 'symbol', source: 'cnames', minzoom: 7.4, layout: { 'icon-image': ['get', 'i'], 'icon-padding': 3 } },
         { id: 'towns', type: 'symbol', source: 'towns', layout: { 'icon-image': ['get', 'i'], 'icon-anchor': ['case', ['has', 'e'], 'right', 'left'], 'icon-offset': ['case', ['has', 'e'], ['literal', [6, 0]], ['literal', [-6, 0]]], 'icon-padding': 2, 'symbol-sort-key': ['get', 'k'] } },
+        ...[['B', 11, 12], ['P', 12, 6], ['T', 12.5, 5], ['C', 13.5, 5]].map(([k, size, minzoom]) => ({ id: 'pop' + k, type: 'symbol', source: k === 'B' ? 'counts' : 'pop', ...(k === 'B' ? { 'source-layer': 'n' } : {}), minzoom, filter: k === 'B' ? ['all', ['<=', ['get', 'z'], ['*', 10, ['+', ['zoom'], .6]]], ['any', ['>', ['get', 'n'], 0], ['>=', ['zoom'], 16]]] : ['all', ['==', ['get', 'k'], k], ['<=', ['get', 'z'], ['+', ['zoom'], .6]]], layout: { visibility: 'none', 'text-field': '', 'text-font': ['Cabin Bold'], 'text-size': size, 'text-max-width': 9, 'text-line-height': 1.12, 'text-padding': k === 'B' ? 1 : 3, 'symbol-sort-key': ['get', 's'] }, paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(0,0,0,.72)', 'text-halo-width': 1.6, ...(k === 'B' ? { 'text-opacity': ['case', ['==', ['get', 'n'], 0], .55, 1] } : {}) } })),
         { id: 'pins', type: 'symbol', source: 'pins', layout: { 'icon-image': ['get', 'i'], 'icon-anchor': 'left', 'icon-offset': [-10, 0], 'icon-allow-overlap': true } },
         { id: 'names', type: 'symbol', source: 'names', layout: { 'icon-image': ['get', 'i'], 'icon-padding': 1, 'symbol-sort-key': ['get', 'k'], 'icon-rotation-alignment': 'viewport', 'icon-pitch-alignment': 'viewport' } },
       ],
     },
   })
-  map.on('error', e => { if (location.search.includes('test')) console.log('MAP', e.error?.message); if (e.sourceId === 'streets' && !lost) { lost = true; say('Streets need the internet the first time you look somewhere'); setTimeout(() => { lost = false }, 6e4) } })                 // a missing tile keeps the coarser one on screen
+  map.on('error', e => { if (location.search.includes('test')) console.log('MAP', e.error?.message); miss(e.sourceId, e.tile?.tileID?.canonical); sorry(e.sourceId) })                 // a missing tile keeps the coarser one on screen
   const type = Promise.all(['700 34px Cabin', '400 25px Cabin'].map(f => document.fonts.load(f))).catch(() => 0)
   map.setMissingStyleImageResolver(async n => { await type; if (map.hasImage(n)) return; if (n === 'flip') { const s = 16, d = new Uint8Array(s * s * 4); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if ((x + y) % s < s / 2) d[(y * s + x) * 4 + 3] = 75; map.addImage(n, { width: s, height: s, data: d }, { pixelRatio: 2 }) } else if (/^(shield|poi)-/.test(n)) { const p = await street.icon(n, dark()); if (!map.hasImage(n)) map.addImage(n, p, { pixelRatio: 3 }) } else if (n[1] === ':') map.addImage(n, tag(n.slice(2), n[0]), { pixelRatio: 2 }) })
   await new Promise(r => map.once('style.load', r))
@@ -98,8 +103,30 @@ export async function setup() {
     hold: p => on.hold?.(p), hover: p => { on.hover?.(p); here(p) }, leave: () => { on.leave?.(); $('alt').textContent = '' }, kind: k => on.kind?.(k), settle: () => {},
   }, { drawing: false, twoFingers: S.set.move === 'two', swipe: S.set.swipe })
   new ResizeObserver(() => map.resize()).observe(el); let seenAt; map.on('moveend', () => { if (measuring) return; const k = `${map.getZoom().toFixed(2)} ${map.getBearing().toFixed()} ${map.getPitch().toFixed()}`; if (k !== seenAt) { seenAt = k; if (labels.length < 20) spread() } })
-  let last = 0, busy = 0; map.on('render', () => { const t = performance.now(); if (three && last && t - last < 400) { busy = busy * .9 + (t - last) * .1; if (busy > 55 && S.set.quality === 'auto' && !slow) { slow = 1; map.setPixelRatio(ratio()) } } last = t })
+  map.on('moveend', () => { if (!measuring) glance() }); map.on('idle', () => { if (fresh) search() }); meter()
 }
+// 3D asks a lot of a small computer. If frames keep coming late, the picture gets softer, then only the bigger buildings stay. When they come on time again, the detail returns.
+export const strain = () => slow
+function meter() {
+  let busy = 16, good = 0, tries = 2, waiting = false, last = 0; const step = by => { slow += by; busy = 16; good = 0; map.setPixelRatio(ratio()); thin(); if (by > 0 && slow === 2 && tall) say('Showing the bigger buildings, so the map stays smooth') }
+  map.on('render', () => {   // from one frame to the very next, so a pause between strokes doesn't look like a slow computer
+    if (!three || waiting || S.set.quality !== 'auto') return; const t = document.timeline.currentTime, steady = t - last < 60; last = t; waiting = true
+    requestAnimationFrame(now => {
+      waiting = false; const d = now - t; if (document.hidden || d > 900 || d > 34 && !map.areTilesLoaded()) return   // out of sight, or busy opening new land, which passes
+      busy = busy * .94 + d * .06; if (busy > [55, 65, 90][slow]) step(1); else if (busy > 30) good = 0; else if (steady && busy < 24 && slow && tries && ++good > 240) { tries--; step(-1) }
+    })
+  })
+}
+// A piece of the map that didn't arrive is asked for again, a little later each time, and right away when the internet comes back
+const missed = new Map(); let later = 0, waits = 0, since = 0
+const NAMED = { streets: 'Streets', house: 'Buildings', counts: 'Block numbers' }
+function sorry(k) { if (!NAMED[k] || lost) return; lost = true; say(NAMED[k] + (navigator.onLine ? ' didn\u2019t load. Trying again\u2026' : ' need the internet the first time you look somewhere')); setTimeout(() => { lost = false }, 6e4) }
+function miss(k, t) {
+  if (!k || !t) return; const l = missed.get(k) ?? missed.set(k, new Map()).get(k); l.set(`${t.z}/${t.x}/${t.y}`, { z: t.z, x: t.x, y: t.y })
+  if (Date.now() - since > 12e4) waits = 0; since = Date.now(); if (!later && waits < 6) later = setTimeout(retry, 2500 * 2 ** waits++)
+}
+function retry() { clearTimeout(later); later = 0; if (!navigator.onLine) return; const l = [...missed]; missed.clear(); for (const [s, m] of l) if (map.getSource(s)) map.refreshTiles(s, [...m.values()]) }
+addEventListener('online', () => { if (map) { waits = 0; retry() } })
 export function zoom(by, p, ms = 0) { const z = Math.max(home ? home.zoom - .4 : 4, Math.min(18, map.getZoom() + Math.log2(by))); map.easeTo({ zoom: z, duration: ms, ...(p ? { around: map.unproject([p.x, p.y]) } : {}) }) }
 export const middle = () => ({ x: $('map').clientWidth / 2, y: $('map').clientHeight / 2 })
 // Labels are drawn once each: n district, t town, c county, p landmark
@@ -139,10 +166,10 @@ let counties
 let shown = '-', turn = 0
 // The map library ignores a new address for any tile still on its way, so a new one waits until the last ones have landed
 const due = new Map(), settle = k => { if (due.has(k) && map.isSourceLoaded(k)) { const u = due.get(k); due.delete(k); map.getSource(k).setTiles([u]) } }, swap = (k, u) => { due.set(k, u + '/{z}/{x}/{y}'); settle(k) }
-export function ground(st) { if (shown === st) return; shown = st; for (const [s, l] of [['units', 'p'], ['blocks', 'b']]) map.removeFeatureState({ source: s, sourceLayer: l }); swap('units', `wp://u/${st}/0`); swap('blocks', `wp://b/${st}/0`); swap('dist', 'wp://d/-/0') }
+export function ground(st) { if (shown === st) return; shown = st; for (const [s, l] of [['units', 'p'], ['blocks', 'b']]) map.removeFeatureState({ source: s, sourceLayer: l }); swap('units', `wp://u/${st}/0`); swap('blocks', `wp://b/${st}/0`); swap('counts', `wp://n/${st}/0`); swap('dist', 'wp://d/-/0'); plots() }
 export const places = (st, place) => shapes({ do: 'place', st, place }).then(() => { if (shown === st) swap('units', `wp://u/${st}/${++turn}`) })
 export function districts(P) {   // hand the worker who is in which district, then ask for fresh lines
-  if (!P) return swap('dist', `wp://d/-/${++turn}`); assign(P.L.st, P.d.slice(), [...P.split.values()].map(o => ({ u: o.u, d: o.d.slice() }))); swap('dist', `wp://d/${P.L.st}/${++turn}`)
+  if (!P) return swap('dist', `wp://d/-/${++turn}`); assign(P.L.st, P.d.slice(), [...P.split.values()].map(o => ({ u: o.u, d: o.d.slice() }))); swap('dist', `wp://d/${P.L.st}/${++turn}`); let k = P.split.size; for (const u of P.split.keys()) k = (k * 31 + u) % 1e9; if (k !== torn) { torn = k; plots() }
 }
 const assign = (st, d, split) => shapes({ do: 'assign', st, d, split }, [d.buffer, ...split.map(o => o.d.buffer)])
 // While exploring, light shapes draw the whole state. Close up, exact ones load behind them and take over only when every piece has landed, so nothing blinks
@@ -184,42 +211,79 @@ function aim(bearing, pitch) {   // tilted land takes less room, so measure it w
 }
 export function goHome(ms = 500) { if (!home || !$('map').clientWidth) return; map.resize(); const bearing = up ? 0 : home.tilt, c = three ? aim(bearing, 58) : frame(bearing); if (Math.abs(home.zoom - c.zoom) > .01 || !home.zoom) { home.zoom = c.zoom; look() } map.easeTo({ ...c, bearing, pitch: three ? 58 : 0, duration: ms }); if (three) setTimeout(sliders, ms + 50) }
 export const north = () => { up = !up; $('mNorth').setAttribute('aria-pressed', up); goHome(400) }
-export const is3d = () => three
+export const is3d = () => three, homeZoom = () => home?.zoom ?? 6
 export function solid(v, all) {   // close up, the land tilts where he is. From farther out, the whole state does
-  const near = !all && home && map.getZoom() > home.zoom + .5; three = v; if (laid) see('st-tall', v && streets() && !light()); $('m3d').setAttribute('aria-pressed', v); $('tilt').hidden = !v; map.setTerrain(v ? { source: 'dem', exaggeration: S.set.height } : null); map.setPixelRatio(ratio()); if (!near) return goHome(900); map.easeTo({ pitch: v ? 58 : 0, duration: 700 }); setTimeout(sliders, 750)
+  const near = !all && home && map.getZoom() > home.zoom + .5; three = v; raise(); credit(streets() && !!laid); $('m3d').setAttribute('aria-pressed', v); $('tilt').hidden = !v; map.setTerrain(v ? { source: 'dem', exaggeration: S.set.height } : null); map.setPixelRatio(ratio()); if (!near) return goHome(900); map.easeTo({ pitch: v ? 58 : 0, duration: 700 }); setTimeout(sliders, 750)
 }
 function sliders() { $('tiltV').value = map.getPitch(); $('turnV').value = map.getBearing() }
 $('tiltV').oninput = e => map.jumpTo({ pitch: +e.target.value }); $('turnV').oninput = e => map.jumpTo({ bearing: +e.target.value })
 // ---- the Streets background ----
 let lost = false, street, laid = '', bringing = false, vivid = false
+// ---- buildings, whenever he's in 3D ----
+let tall = false, lot = '', torn = 0, deep = false
+export const standing = () => tall && map.getZoom() >= 13
+function raise() {   // up or down, on any background
+  const v = three && !!S.set.houses; for (const l of ['tall', 'tallb']) see(l, v); if (v === tall) return plots(); tall = v; bare3(); if (v) { plots(); dispatchEvent(new Event('tall')); if (map.getZoom() < 12.7 && !flight && !told) { told = true; setTimeout(() => { if (tall && map.getZoom() < 12.7) say('Buildings appear as you zoom in') }, 1100) } }
+}
+// A word when buildings are slow to arrive, or when there are none to show here
+let fresh = false, none = false, slowly
+function glance() { fresh = true; clearTimeout(slowly); if (standing() && !flight && !map.isSourceLoaded('house')) slowly = setTimeout(() => { if (standing() && !lost && !map.isSourceLoaded('house')) say('Loading buildings\u2026') }, 1600) }
+function search() { fresh = false; if (none || !standing() || flight || map.getZoom() < 14 || missed.has('house') || due.has('house') || map.queryRenderedFeatures({ layers: ['tall', 'tallb'], validate: false }).length) return; none = true; say(thinned() && ['p', 'b'].some(sourceLayer => map.querySourceFeatures('house', { sourceLayer, validate: false }).length) ? 'Only small buildings here, hidden to keep the map smooth' : 'No buildings are mapped here') }
+let told = false; const thinned = () => slow > 1 || S.set.quality === 'light', thin = () => { for (const l of ['tall', 'tallb']) map.setFilter(l, thinned() ? ['any', ['>=', ['get', 'a'], slow > 2 ? 400 : 110], ['>=', ['get', 'h'], slow > 2 ? 15 : 9]] : null) }
+export const bare3 = () => { for (const l of ['p', 'b']) map.removeFeatureState({ source: 'house', sourceLayer: l }) }   // back to plain walls
+export const stain = (l, id, c) => { if (tall) map.setFeatureState({ source: 'house', sourceLayer: l, id }, { c }) }
+export const sink = v => { if (deep !== v) { deep = v; plots() } }   // true while every block has a color of its own
+function plots() { if (!tall) return; const want = shown === '-' ? 'h/-/0' : controls.drawing ? `${deep ? 'j' : 'k'}/${shown}/${torn}` : `h/${shown}/0`; if (want !== lot) { lot = want; swap('house', `wp://${want}`) } }
+// The building under a finger, front to back: its precinct, its block, and the spot it stands on
+export function building(p) {
+  if (!standing()) return null; const f = map.queryRenderedFeatures([p.x, p.y], { layers: ['tall', 'tallb'], validate: false })[0]; if (!f) return null
+  const r = (f.geometry.type === 'Polygon' ? f.geometry.coordinates : f.geometry.coordinates[0])[0]; let x = 0, y = 0; for (let i = 1; i < r.length; i++) { x += r[i][0]; y += r[i][1] } return { u: f.properties.u, g: f.properties.g - 1, at: [x / (r.length - 1), y / (r.length - 1)] }
+}
 export const strong = v => { if (vivid !== v) { vivid = v; look() } }   // precinct shading needs more color than districts do
 const ours = () => map.getLayersOrder().filter(l => l.startsWith('st-')), streets = () => S.set.streets && !S.set.topo, dark = () => LOOK().id === 'night'
 // What his look changes while streets are showing: light land, quieter shading, and lines that stand clear of the roads
-const wear = () => { const l = LOOK(); if (!streets() || !street) return l; const C = street.palette(l.id), n = dark(); return { ...l, id: l.id + '+streets', back: C.land, land: C.land, pale: C.land, veil: C.veil, line: n ? l.line : '#17181d', fine: n ? '#aab6e6' : '#30313a', fineO: n ? .5 : .85, county: n ? '#b3a9dd' : '#4c3f63', countyO: .55, glow: n ? l.glow : ['#fff', 9, 3, .85], shadow: n ? 'rgba(0,0,0,.6)' : 'rgba(84,78,104,.5)', high: n ? 'rgba(150,170,230,.12)' : 'rgba(255,255,255,.55)', accent: n ? 'rgba(0,0,0,.25)' : 'rgba(96,86,76,.2)' } }
+const wear = () => { const l = LOOK(); if (!streets() || !street) return l; const C = street.palette(l.id), n = dark(); return { ...l, id: l.id + '+streets', house: C.wall, back: C.land, land: C.land, pale: C.land, veil: C.veil, line: n ? l.line : '#17181d', fine: n ? '#aab6e6' : '#30313a', fineO: n ? .5 : .85, county: n ? '#b3a9dd' : '#4c3f63', countyO: .55, glow: n ? l.glow : ['#fff', 9, 3, .85], shadow: n ? 'rgba(0,0,0,.6)' : 'rgba(84,78,104,.5)', high: n ? 'rgba(150,170,230,.12)' : 'rgba(255,255,255,.55)', accent: n ? 'rgba(0,0,0,.25)' : 'rgba(96,86,76,.2)' } }
 async function lay() {   // put the street layers in place, each group at its own depth
   if (bringing) return; bringing = true
   try {
     street ??= await import('./streets.js'); const id = dark() ? 'night' : 'day'; if (laid !== id) {
       for (const l of ours()) map.removeLayer(l); for (const i of map.listImages()) if (/^(shield|poi)-/.test(i)) map.removeImage(i); laid = id
-      if (!map.getSource('streets')) map.addSource('streets', { type: 'vector', url: street.TILES }); const g = street.layers(street.palette(LOOK().id)); for (const [k, before] of [['under', 'area'], ['over', 'mesh'], ['tall', 'mask'], ['top', 'mask']]) for (const l of g[k]) map.addLayer(l, before)
+      if (!map.getSource('streets')) map.addSource('streets', { type: 'vector', url: street.TILES }); const g = street.layers(street.palette(LOOK().id)); for (const [k, before] of [['under', 'area'], ['over', 'mesh'], ['top', 'mask']]) for (const l of g[k]) map.addLayer(l, before)
     }
   } finally { bringing = false } look()
 }
+// ---- population numbers: counties and cities from afar, precincts and blocks once they're big enough to hold one ----
+let hushed = false; export const hush = v => { if (hushed !== v) { hushed = v; if (map) look() } }   // some challenges hide how many people live where
+const shows = k => !hushed && !!S.set['pop' + k], WARM = ['#ffe3b3', '#8a4a06']
+function tally() {
+  const on = ['C', 'T', 'P', 'B'].filter(shows); for (const k of ['C', 'T', 'P', 'B']) see('pop' + k, on.includes(k)); if (!on.length) return
+  const road = streets() && !!laid, l = LOOK(), C = road && street.palette(l.id), [ink, edge] = C ? [C.ink, C.halo] : l.label, [soft, edge2] = C ? [C.ink2, C.halo] : l.town, bold = [road ? 'Roboto Medium' : 'Cabin Bold'], name = [road ? 'Roboto' : 'Cabin']
+  for (const k of on) {
+    const set = (p, v) => map.setPaintProperty('pop' + k, p, v), lay = (p, v) => map.setLayoutProperty('pop' + k, p, v), big = k === 'C' || k === 'T'
+    lay('text-font', bold); lay('text-field', k === 'B' ? ['number-format', ['get', 'n'], { locale: 'en-US' }] : big && S.set.towns ? ['format', ['get', 't'], { 'text-font': ['literal', k === 'C' ? bold : name], 'font-scale': k === 'C' ? .86 : 1 }, '\n', {}, ['get', 'n'], {}] : ['get', 'n'])
+    set('text-color', k === 'B' ? soft : k === 'P' ? C ? WARM[+(l.id !== 'night')] : l.id === 'atlas' ? WARM[1] : WARM[0] : ink); set('text-halo-color', k === 'B' ? edge2 : edge)
+  }
+  import('./counts.js').then(m => m.fill(now)).catch(() => 0)
+}
+// Precinct and block lines show when he asks for them, or when there are numbers to hold
+const wanted = { fine: false, mesh: false }; export const edge = (l, v) => { wanted[l] = !!v; rule() }
+function rule() { see('fine', wanted.fine || shows('P')); see('mesh', wanted.mesh || shows('B')) }
 let tiles = ''
 export function look() {
   if (!map) return; const s = S.set, T = s.topo, G = streets(), [lo, hi] = LAND[now]; if (G && laid !== (dark() ? 'night' : 'day')) lay()
-  const on = G && !!laid; for (const l of ours()) see(l, on && (l !== 'st-tall' || three && !light()) && (l !== 'st-county' || s.towns)); map.setPaintProperty('hills', 'hillshade-exaggeration', on ? .5 : .85); document.body.classList.toggle('streets', on); credit(on)
-  see('hills', s.relief || T); see('tint', T); for (const l of ['water', 'wet', 'streams']) see(l, !on && (s.water || T)); for (const l of ['water', 'wet']) map.setPaintProperty(l, 'fill-color', T ? '#2f6f9f' : LOOK().water); map.setPaintProperty('streams', 'line-color', T ? '#2f6f9f' : LOOK().stream); const z = home?.zoom ?? 6; map.setPaintProperty('streams', 'line-opacity', T ? .9 : ['interpolate', ['linear'], ['zoom'], z + .35, 0, z + 1.1, .75]); see('towns', s.towns && !on); see('cnames', s.towns && !on)
+  const on = G && !!laid; for (const l of ours()) see(l, on && (l !== 'st-county' || s.towns && !shows('C')) && !(shows('T') && /^st-(city|town|village)$/.test(l))); map.setPaintProperty('hills', 'hillshade-exaggeration', on ? .5 : .85); document.body.classList.toggle('streets', on); raise(); thin(); tally(); rule(); credit(on)
+  see('hills', s.relief || T); see('tint', T); for (const l of ['water', 'wet', 'streams']) see(l, !on && (s.water || T)); for (const l of ['water', 'wet']) map.setPaintProperty(l, 'fill-color', T ? '#2f6f9f' : LOOK().water); map.setPaintProperty('streams', 'line-color', T ? '#2f6f9f' : LOOK().stream); const z = home?.zoom ?? 6; map.setPaintProperty('streams', 'line-opacity', T ? .9 : ['interpolate', ['linear'], ['zoom'], z + .35, 0, z + 1.1, .75]); see('towns', s.towns && !on && !shows('T')); see('cnames', s.towns && !on && !shows('C'))
   if (T) map.setPaintProperty('tint', 'color-relief-color', ['interpolate', ['linear'], ['elevation'], ...RAMP.flatMap(([t, c]) => [(lo + (hi - lo) * t) / 3.28084, c])])
   const c = T || s.contours, r = s.ridges, t = `topo://{z}-{x}-{y}/${c ? 1 : 0}${r ? 1 : 0}${hi - lo < 1000 ? 10 : hi - lo < 2500 ? 5 : 1}`; see('topo', c || r); if ((c || r) && t !== tiles) { tiles = t; map.getSource('topo').setTiles([t]) }
   full.area = full.seats = pale ? .12 : T ? controls.drawing ? .3 : 0 : s.strength / (on ? vivid ? 150 : 225 : 100); for (const l of ['units', 'pieces', 'blocks']) map.setPaintProperty(l, 'fill-opacity', full.area); for (const l of ['lines', 'dist']) map.setPaintProperty(l, 'line-width', ['interpolate', ['linear'], ['zoom'], 6, T ? 2.6 : 1.8, 10, T ? 4.4 : 3.6, 15, T ? 6 : 5])
   dress(); const w = wear(); for (const l of ['land', 'land2']) map.setPaintProperty(l, 'fill-color', pale ? w.pale : w.land); full.mask = full.mask2 = on ? s.neighbors ? .35 : .68 : s.neighbors ? .72 : 1; veil(); if (three) map.setTerrain({ source: 'dem', exaggeration: s.height }); map.setPixelRatio(ratio()); controls.twoFingers = s.move === 'two'; controls.swipe = s.swipe === 'zoom' || s.move !== 'two' ? 'zoom' : 'move'; $('mTopo').setAttribute('aria-pressed', !!T)
 }
 // His look: background, borders, shading and labels
-let worn = ''
+let worn = null
 function dress() {
   const l = wear(); if (worn === l.id) return; const set = (k, p, v) => map.setPaintProperty(k, p, v); $('state').style.background = l.back; set('bg', 'background-color', l.back); for (const k of ['mask', 'mask2']) set(k, 'fill-color', l.veil ?? l.back); set('lines', 'line-color', l.line); set('dist', 'line-color', l.line); set('mesh', 'line-color', l.fine)
   set('fine', 'line-color', l.fine); set('fine', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 7.5, .12 * l.fineO, 10, .45 * l.fineO]); set('county', 'line-color', l.county); set('county', 'line-opacity', l.countyO); set('hills', 'hillshade-shadow-color', l.shadow); set('hills', 'hillshade-highlight-color', l.high); set('hills', 'hillshade-accent-color', l.accent)
+  const wall = l.house ?? '#dcd6cb'; for (const k of ['tall', 'tallb']) set(k, 'fill-extrusion-color', ['case', ['==', ['feature-state', 'c'], null], wall, ['interpolate', ['linear'], .32, 0, ['to-color', ['feature-state', 'c'], wall], 1, wall]])
   for (const k of ['glow', 'dglow']) { see(k, l.glow); if (l.glow) { set(k, 'line-color', l.glow[0]); set(k, 'line-width', l.glow[1]); set(k, 'line-blur', l.glow[2]); full[k] = l.glow[3] } }
   for (const i of map.listImages()) if (i[1] === ':') map.removeImage(i)   // labels are drawn again in the new ink
   worn = l.id; for (const k of ['names', 'towns', 'cnames', 'pins']) { const s = map.getSource(k), d = given.get(k); if (s && d) s.setData(d) }
@@ -233,7 +297,7 @@ async function around(st) {
   const un = (r, q) => { const o = []; let x = 0, y = 0; for (let i = 0; i < r.length; i += 2) o.push([(x += r[i]) / q, (y += r[i + 1]) / q]); return o }
   load(`data/water/${st}.json`).then(w => { if (near === st) set('water', { type: 'FeatureCollection', features: [...w.p.map(p => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: p.map(r => un(r, w.q)) } })), ...w.l.map(([n, r]) => ({ type: 'Feature', properties: { n }, geometry: { type: 'LineString', coordinates: un(r, w.q) } }))] }) }).catch(() => 0)
   load('data/towns.json').then(t => { if (near !== st) return; const z = Math.floor(home.zoom), xs = home.few.map(p => p.lng).filter(x => x < 0).sort((a, b) => a - b), edge = (xs.at(-1) - (xs.at(-1) - xs[0]) * .1) * 1e3; map.setFilter('towns', ['<=', ['get', 'l'], ['step', ['zoom'], 0, z + 1, 1, z + 2, 2, z + 3, 3, z + 4, 4]]); set('towns', { type: 'FeatureCollection', features: t[st].map(([n, x, y, l], k) => x > edge ? point('u:' + n, x / 1e3, y / 1e3, { l, k, e: 1 }) : point('t:' + n, x / 1e3, y / 1e3, { l, k })) }) }).catch(() => 0)
-  counties ??= await load('data/counties.json'); if (near !== st) return; const f = Object.keys(FIPS).find(k => FIPS[k] === st); set('cnames', { type: 'FeatureCollection', features: counties.objects.counties.geometries.filter(g => String(g.id).padStart(5, '0').startsWith(f)).map(g => { const at = spot(feature(counties, g).geometry); return at && point('c:' + g.properties.name, ...at, { n: g.properties.name }) }).filter(Boolean) })
+  counties ??= await load('data/counties.json'); if (near !== st) return; const f = Object.keys(FIPS).find(k => FIPS[k] === st), l = counties.objects.counties.geometries.filter(g => String(g.id).padStart(5, '0').startsWith(f)), all = l.map(g => g.properties.name); set('cnames', { type: 'FeatureCollection', features: l.map((g, i) => { const at = spot(feature(counties, g).geometry), n = +g.id % 1000 >= 500 && all.indexOf(all[i]) !== all.lastIndexOf(all[i]) ? `${all[i]} City` : all[i]; return at && point('c:' + n, ...at, { n }) }).filter(Boolean) })
 }
 // How high is the land under the pointer?
 let last = 0
@@ -243,11 +307,13 @@ async function here(p) {
 }
 export const topo = () => backdrop(S.set.topo ? 'relief' : 'topo')
 export const backdrop = k => { S.set.topo = k === 'topo' ? 1 : 0; S.set.streets = k === 'streets' ? 1 : 0; keep(); look() }
-const credit = on => { const c = $('credit').lastElementChild, t = on ? `${street.CREDIT} \u00B7 Terrain: Mapterhorn, USGS` : 'Terrain: Mapterhorn, USGS'; if (c.dataset.on !== String(on)) { c.innerHTML = t; c.dataset.on = on } }
+const OSM = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">\u00A9 OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+let votesFrom = ''; export const thank = t => { if (votesFrom !== t) { votesFrom = t; if (map) credit(streets() && !!laid) } }   // whose votes are on screen, when their owner asks to be named
+const credit = on => { const c = $('credit').lastElementChild, t = [votesFrom, on ? OSM : tall ? `Buildings: ${OSM}` : '', 'Terrain: Mapterhorn, USGS'].filter(Boolean).join(' \u00B7 '); if (c.dataset.t !== t) { c.innerHTML = t; c.dataset.t = t } }
 let pale = false; export const faint = v => { if (pale !== v) { pale = v; if (map) look() } }
-export const picture = async () => { const b = await new Promise(r => { map.once('render', () => map.getCanvas().toBlob(r, 'image/png')); map.triggerRepaint() }); return streets() && laid ? sign(b) : b }
-async function sign(b) {   // a saved picture with streets in it has to say where they came from
-  const i = await createImageBitmap(b), c = new OffscreenCanvas(i.width, i.height), x = c.getContext('2d'), k = i.width / map.getCanvas().clientWidth, t = '\u00A9 OpenStreetMap contributors, OpenFreeMap, OpenMapTiles'; x.drawImage(i, 0, 0); x.font = `${11 * k}px Cabin, sans-serif`; const w = x.measureText(t).width + 12 * k
+export const picture = async () => { const b = await new Promise(r => { map.once('render', () => map.getCanvas().toBlob(r, 'image/png')); map.triggerRepaint() }), roads = streets() && laid || standing(), t = [votesFrom, roads ? '\u00A9 OpenStreetMap contributors, OpenFreeMap, OpenMapTiles' : ''].filter(Boolean); return t.length ? sign(b, t.join('  \u00B7  ')) : b }
+async function sign(b, t) {   // a saved picture has to say where its streets, buildings or newer votes came from
+  const i = await createImageBitmap(b), c = new OffscreenCanvas(i.width, i.height), x = c.getContext('2d'), k = i.width / map.getCanvas().clientWidth; x.drawImage(i, 0, 0); x.font = `${11 * k}px Cabin, sans-serif`; const w = x.measureText(t).width + 12 * k
   x.fillStyle = dark() ? '#0b0f1ac0' : '#ffffffc0'; x.fillRect(i.width - w, i.height - 18 * k, w, 18 * k); x.fillStyle = dark() ? '#cdd5ec' : '#3c3b38'; x.textBaseline = 'middle'; x.fillText(t, i.width - w + 6 * k, i.height - 9 * k); return c.convertToBlob({ type: 'image/png' })
 }
 export async function sharp() {   // the same picture with more detail, for one that will be enlarged
@@ -263,7 +329,7 @@ export function stopFlight() { if (flight) { flight = 0; glide(); map.stop(); $(
 export const flying = () => flight > 0
 export async function fly(say) {
   dispatchEvent(new Event('flown'))
-  const me = flight = Date.now(), was = three; glide(); if (!three) { three = true; $('m3d').setAttribute('aria-pressed', true); $('tilt').hidden = false; map.setTerrain({ source: 'dem', exaggeration: S.set.height }) }
+  const me = flight = Date.now(), was = three; glide(); if (!three) { three = true; $('m3d').setAttribute('aria-pressed', true); $('tilt').hidden = false; map.setTerrain({ source: 'dem', exaggeration: S.set.height }); raise() }
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches
   for (const [name, y, x, z, bearing] of STOPS) { if (flight !== me) return; say(name, true); const o = { center: [x, y], zoom: z, bearing, pitch: 66 }; calm ? map.jumpTo(o) : map.easeTo({ ...o, duration: 7000, easing: t => t * t * (3 - 2 * t) }); await new Promise(r => setTimeout(r, calm ? 3500 : 7600)) }
   if (flight === me) { flight = 0; glide(); was ? goHome(3000) : solid(false, true); say('') ; $('says').style.opacity = 0 }

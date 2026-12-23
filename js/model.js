@@ -12,7 +12,7 @@ const KEY = 'warpig', saved = (() => { try { return JSON.parse(localStorage[KEY]
 export const S = {
   year: 2024, st: null, level: 'us', src: 'past', cmp: null, edit: null, edits: {}, pick: 'D', undo: [], draw: null,
   margins: { safe: 15, likely: 5, lean: 1 }, dates: [], ...saved,
-  set: { national: 'totals', seats: 'state', flips: 0, pie: 'margins', date: 0, relief: 1, topo: 0, streets: 0, contours: 0, ridges: 0, water: 1, towns: 1, strength: 78, height: 3, neighbors: 0, quality: 'auto', move: 'two', swipe: 'move', asked: 0, met: 0, look: '', ...saved.set },
+  set: { national: 'totals', seats: 'state', flips: 0, pie: 'margins', date: 0, relief: 1, topo: 0, streets: 0, contours: 0, ridges: 0, water: 1, towns: 1, strength: 78, height: 3, neighbors: 0, houses: 1, popC: 0, popT: 0, popP: 0, popB: 0, popWas: 'popC,popT,popP,popB', hub: 0, quality: 'auto', move: 'two', swipe: 'move', asked: 0, met: 0, look: '', ...saved.set },
 }
 S.edits ??= {}; S.dates ??= []; if (!YEARS.includes(S.year)) S.year = 2024
 S.st = null; S.edit = null; S.draw = null; S.undo = []

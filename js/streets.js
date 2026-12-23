@@ -1,17 +1,16 @@
 // The Streets background, in WarPig's own style: roads, parks, water, buildings and names from OpenStreetMap, by way of OpenFreeMap's tiles.
 // Land goes under the districts' colors, roads over them, and names on top. Which layer goes where is up to statemap.js.
 export const TILES = 'https://tiles.openfreemap.org/planet'
-export const CREDIT = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">\u00A9 OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
 
 // ---- two sets of colors ----
 const DAY = {
   land: '#f4f2ed', veil: '#f7f6f2', home: '#efede7', work: '#ecebe9', shop: '#f3ede3', school: '#f2ecda', care: '#f7e7e4', army: '#e9e3dd', park: '#c8e6c0', wood: '#cde3c4', grass: '#dcecd3', farm: '#f0f0e2', sand: '#f6eed4', marsh: '#d6e8dd', rock: '#e9e6e0', ice: '#f6fafc', grave: '#d9e6d1', wild: '#d8ebd0', field: '#bfe0b8', plane: '#e5e4ea', strip: '#d3d2da',
-  water: '#a4d2ec', river: '#97c9e6', house: '#e3dfd7', houseLine: '#cfc9be', road: '#ffffff', roadLine: '#cbc5ba', main: '#fff3d0', mainLine: '#dcc58c', trunk: '#fddc9c', trunkLine: '#dfb05c', fast: '#fbc570', fastLine: '#d9953a', far: '#ee9f35', tunnel: '#f1eee8', path: '#b9a98f', rail: '#a9a6a1', ferry: '#6ea9cd', edge: '#a69cb5',
+  water: '#a4d2ec', river: '#97c9e6', house: '#e3dfd7', houseLine: '#cfc9be', wall: '#f3efe7', road: '#ffffff', roadLine: '#cbc5ba', main: '#fff3d0', mainLine: '#dcc58c', trunk: '#fddc9c', trunkLine: '#dfb05c', fast: '#fbc570', fastLine: '#d9953a', far: '#ee9f35', tunnel: '#f1eee8', path: '#b9a98f', rail: '#a9a6a1', ferry: '#6ea9cd', edge: '#a69cb5',
   ink: '#262523', ink2: '#4a4843', ink3: '#77736b', halo: 'rgba(255,255,255,.93)', way: '#55524b', wet: '#35789f', wetHalo: 'rgba(214,236,248,.85)', leaf: '#39743d', peak: '#7a5c40', county: '#75668a',
 }
 const NIGHT = {
   land: '#1b2030', veil: '#0d101b', home: '#1d2233', work: '#202435', shop: '#232536', school: '#25263a', care: '#2c2436', army: '#25242f', park: '#1c3530', wood: '#1a302c', grass: '#1e302f', farm: '#1f2531', sand: '#2b2a32', marsh: '#1c3036', rock: '#262a38', ice: '#2c3446', grave: '#1f322f', wild: '#1c302e', field: '#21403a', plane: '#262a3e', strip: '#343951',
-  water: '#0c1626', river: '#12243c', house: '#272c40', houseLine: '#343a52', road: '#3a415a', roadLine: '#141826', main: '#4a5170', mainLine: '#151a29', trunk: '#6b6379', trunkLine: '#1a1a27', fast: '#8a7566', fastLine: '#1e1a22', far: '#a5855c', tunnel: '#2a3046', path: '#4b5270', rail: '#565d78', ferry: '#3b6a94', edge: '#6b6f96',
+  water: '#0c1626', river: '#12243c', house: '#272c40', houseLine: '#343a52', wall: '#4b5374', road: '#3a415a', roadLine: '#141826', main: '#4a5170', mainLine: '#151a29', trunk: '#6b6379', trunkLine: '#1a1a27', fast: '#8a7566', fastLine: '#1e1a22', far: '#a5855c', tunnel: '#2a3046', path: '#4b5270', rail: '#565d78', ferry: '#3b6a94', edge: '#6b6f96',
   ink: '#eef2ff', ink2: '#cdd5ec', ink3: '#97a1c0', halo: 'rgba(10,13,24,.88)', way: '#b9c2dd', wet: '#6fa6d6', wetHalo: 'rgba(8,14,26,.8)', leaf: '#83c69a', peak: '#d3b08c', county: '#a59ccf',
 }
 export const palette = look => look === 'night' ? NIGHT : DAY
@@ -103,7 +102,6 @@ export function layers(C) {
       ...road('road'), ...rail('track'), ...road('bridge', 'bridge'), ...rail('track-high', 'bridge'),
       line('states', 'boundary', ['all', ['==', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1]], { 'line-color': C.edge, 'line-width': zoom(5, .8, 10, 1.8), 'line-dasharray': [5, 2.5, 1.2, 2.5] }, { 'line-join': 'round' }),
     ],
-    tall: [{ id: 'st-tall', type: 'fill-extrusion', source: src, 'source-layer': 'building', minzoom: 14, filter: ['!=', ['get', 'hide_3d'], true], layout: { visibility: 'none' }, paint: { 'fill-extrusion-color': C.house, 'fill-extrusion-height': zoom(14, 0, 15, ['coalesce', ['get', 'render_height'], 4]), 'fill-extrusion-base': zoom(14, 0, 15, ['coalesce', ['get', 'render_min_height'], 0]), 'fill-extrusion-opacity': .82, 'fill-extrusion-vertical-gradient': true } }],
     top: [   // names. Later ones win when two want the same spot
       text('number', 'housenumber', null, { 'text-field': ['get', 'housenumber'], 'text-size': 10, 'text-padding': 1 }, { 'text-color': C.ink3, 'text-halo-width': 1.1 }, 17),
       text('stream', 'waterway', ['all', ['has', 'name'], is('river', 'canal', 'stream')], { 'text-font': ['Roboto Italic'], 'symbol-placement': 'line', 'symbol-spacing': 380, 'text-size': zoom(12, 10.5, 16, 13), 'text-letter-spacing': .06, 'text-max-angle': 30 }, { 'text-color': C.wet, 'text-halo-color': C.wetHalo, 'text-halo-width': 1.2 }, 11.5),
