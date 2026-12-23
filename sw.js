@@ -1,5 +1,5 @@
 // Keeps WarPig working without internet. Change VERSION with every release, and DATA only when files in data/ change.
-const VERSION = '1.1.0', APP = `app-${VERSION}`, DATA = 'data-1', LAND = 'terrain'
+const VERSION = '1.1.1', APP = `app-${VERSION}`, DATA = 'data-1', LAND = 'terrain'
 const CORE = ['./', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'fonts/head.woff2', 'fonts/cabin.woff2', 'fonts/cabin-bold.woff2', 'js/levels.json', ...['app', 'model', 'ui', 'side', 'national', 'statemap', 'controls', 'draw', 'plan', 'scores', 'extras', 'topo', 'kit', 'goals', 'course', 'badges', 'play', 'looks'].map(f => `js/${f}.js`), ...['geo', 'maplibre-gl', 'maplibre-gl-worker'].map(f => `lib/${f}.js`)]
 const FIRST = ['data/house.json', 'data/states.json', 'data/counties.json', 'data/relief.webp', 'data/seats.json', 'data/lines/VA.json', 'data/lines/VA-history.json', 'data/units/VA.json', 'data/water/VA.json', 'data/towns.json', 'data/terrain/index.json']
 self.addEventListener('install', e => e.waitUntil((async () => (await caches.open(APP)).addAll(CORE.map(u => new Request(u, { cache: 'reload' }))))()))
