@@ -23,14 +23,32 @@ What was changed: each state's votes were packed into one file, in the same orde
 
 These hold the 2020 Census's 8,126,956 blocks, and precincts put back together from them. The block shapes, counts and place names come from the US Census Bureau (TIGER/Line 2020, the P.L. 94-171 redistricting file and the Block Assignment Files). The blocks are grouped into the precincts in `units/`, and where a state counts people in prison at home, each block's people are fitted to that precinct's adjusted total. Because of that, **these files carry the same license as `units/`, CC BY-SA 4.0.** Shapes are simplified by about two meters. `cuts/` repeats just the precincts each real map splits, so those maps open quickly.
 
+## `results-2026.json`
+
+House results for November 3, 2026, adapted from **Early Returns** (https://earlyreturns.vikramrai.com, formerly polling2026), licensed under Creative Commons Attribution-ShareAlike 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). **This file carries the same license.** Early Returns built its table from Wikipedia's state pages (by Wikipedia contributors, CC BY-SA 4.0) and from state election offices (public records). This copy is from December 23, 2026. Louisiana's runoff counts weren't marked final by then, so a few totals may still change slightly.
+
+What was changed: candidates' party lines were added together, write-ins were left out, and only candidates with at least 1% are listed after the top two. Every race was compared with a second count, and 206 of them, in 22 states, with the state's own files. Where they disagreed, the state's number is used: Alabama 1 and 5, Florida 5, Illinois 7, Louisiana 5 and 6 (the December runoff), Massachusetts 2, New York 5, South Carolina 4, and Wisconsin 7. A few names were respelled.
+
 ## Everything else
 
 | File | Source |
 | --- | --- |
-| `house.json` | MIT Election Data and Science Lab, U.S. House 1976–2022, and 2024 precinct returns |
-| `lines/` | Jeffrey B. Lewis, Brandon DeVine, Lincoln Pitcher and Kenneth C. Martis, *Digital Boundary Definitions of United States Congressional Districts, 1789–2012*, and updates. https://cdmaps.polisci.ucla.edu |
+| `results.json` | MIT Election Data and Science Lab, *U.S. House 1976–2024*, version 15 (https://doi.org/10.7910/DVN/IG0UN2), CC0, with corrections (below) |
+| `lines/2026.json` | US Census Bureau, TIGER/Line 2026, 120th Congress: the nine states that voted on new lines in 2026 |
+| The rest of `lines/` | Jeffrey B. Lewis, Brandon DeVine, Lincoln Pitcher and Kenneth C. Martis, *Digital Boundary Definitions of United States Congressional Districts, 1789–2012*, and updates. https://cdmaps.polisci.ucla.edu |
 | `official/` | US Census Bureau, Block Equivalency Files for the 118th, 119th and 120th Congresses and for state legislatures |
 | `people/` | US Census Bureau: 2020 population of every county, city, town and census-designated place. Counties are added up from `units/`, so they match it |
 | `states.json`, `counties.json`, `seats.json`, `towns.json` | US Census Bureau |
 | `water/` | US Census Bureau, and Natural Earth for rivers outside Virginia |
 | `relief.webp`, `terrain/` | Mapterhorn, from US Geological Survey and other open terrain. https://mapterhorn.com/attribution |
+
+### Corrections to `results.json`
+
+MIT's file has some slips. These were fixed after checking them against the Federal Election Commission's tables, state election offices or Wikipedia's list for that year:
+
+- **Votes:** Maryland 2 in 1998 repeats the 1994 count. New York 21 in 2010 and Louisiana 5 in 2020 have a digit wrong. Maine 2 in 2018 is from before the final tally, and in 2022 it mixes two rounds. Wayne Norris's 1986 votes are filed under California 9 instead of 19.
+- **Who got them:** Virginia 8 in 1978 has John Herrity's and Charles Coe's votes swapped. Virginia 2 in 2020 lists David Foster's votes under Scott Taylor's name. A few second party lines in Connecticut and New York are listed as people.
+- **Runoffs:** Louisiana's December runoffs from 2006 to 2020 are mixed with the November round. Only the runoff is shown here.
+- **Real candidates marked as write-ins** are kept when they won at least 5%, such as Jay Katzen in Virginia 9 in 2002.
+- **Names and parties:** more than 140 misspelled names and six wrong party labels.
+- **Independents who won** are counted with the party they sat with, and their cards say so: Bernie Sanders in Vermont from 1990 to 2004, Virgil Goode in Virginia 5 in 2000, Jo Ann Emerson in Missouri 8 in 1996 and Thomas Foglietta in Pennsylvania 1 in 1980.

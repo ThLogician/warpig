@@ -1,5 +1,5 @@
 // The flat national map: states or districts over shaded relief, with small-state buttons.
-import { S, STATES, FIPS, load, races, seats, stateFill, fill, congress, id } from './model.js'
+import { S, STATES, FIPS, REDREW, load, races, seats, stateFill, fill, congress, id } from './model.js'
 import { geoAlbersUsa, geoPath, feature, mesh } from '../lib/geo.js'
 import { $ } from './ui.js'
 const svg = $('us'), path = geoPath(), SMALL = ['NH', 'VT', 'MA', 'RI', 'CT', 'NJ', 'DE', 'MD'], ASPECT = 975 / 610
@@ -24,7 +24,8 @@ export function mark(a) { const h = $('gH'); if (h) h.setAttribute('d', !a ? '' 
 
 // ---- districts, unpacked from the same small files the state view uses ----
 const proj = geoAlbersUsa().scale(1300).translate([487.5, 305]), geo = geoPath(proj)
-const version = async (st, n) => { const f = await load(`data/lines/${st}.json`), k = Object.keys(f).find(k => { const [a, b] = k.split('_').map(Number); return n >= a && n <= b }); return k && f[k] }
+// Lines first used in 2026 sit in a file of their own. The other states kept the ones from 2024.
+const version = async (st, n) => { if (n > 119) { if (REDREW.includes(st)) return (await load('data/lines/2026.json'))[st]; n = 119 } const f = await load(`data/lines/${st}.json`), k = Object.keys(f).find(k => { const [a, b] = k.split('_').map(Number); return n >= a && n <= b }); return k && f[k] }
 export async function lines(st, n = congress(S.year)) { const v = await version(st, n); return v && unpack(v) }
 export async function whole(st, n = congress(S.year)) { const v = await version(st, n); return v && rim(v) }
 // The outside edge of all the districts together: the borders that only one district touches, joined end to end

@@ -8,7 +8,7 @@ House elections on real terrain, and district drawing for all 50 states. It runs
 
 ## What it does
 
-- **Explore.** Every US House election from 1976 to 2024, by state and by district, with margins, a seat chart, comparisons between years, and "what if" editing. Up close, today's lines are exact to the census block. One tap shades every precinct by how it voted, from 2008 to 2024.
+- **Explore.** Every US House election from 1976 to 2026, by state and by district, with margins, a seat chart, comparisons between years, and "what if" editing. Up close, today's lines are exact to the census block. One tap shades every precinct by how it voted, from 2008 to 2024.
 - **See the land.** Shaded relief everywhere. A topographic map with elevation colors, contour lines, ridgelines and rivers. A street map, day or night, with parks, places and buildings. Tilt any state into 3D and the buildings stand up with it, on every background, or fly over Virginia.
 - **Draw.** Paint congressional, state senate, state house or any other districts by county, city, precinct or census block. All 8,126,956 blocks of the 2020 Census are here, so a precinct can be split, and real maps open exactly as the law draws them. It all works in 3D too: tap a building to paint the place it stands on. Start from today's map, a blank one, or the lines used in any election since 1976.
 - **Check the rules.** What each of the 50 states asks of its districts, for Congress and both chambers, with links to the law. See how today's map does, or keep the checker open while you draw. It's a guide, not legal advice.
@@ -39,8 +39,10 @@ WarPig isn't affiliated with any of these projects.
 | Precinct shapes, people and votes (`data/units`) | [Dave's Redistricting, vtd_data](https://github.com/dra2020/vtd_data) version 08, with data from VEST, Redistricting Data Hub, Steve Gerontakis with John Mifflin (2008) and Ryne Rohla/Decision Desk HQ (2012) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See `data/LICENSE.md` |
 | Votes from 2022 on (`data/recent`) | This data was obtained from the [Redistricting Data Hub](https://redistrictingdatahub.org), by way of Dave's vtd_data | [Its own terms](https://redistrictingdatahub.org/terms-and-conditions/): noncommercial, nonpartisan, not for gerrymandering, not for sale, and each person has to agree first. See `data/LICENSE.md` |
 | Scoring formulas (`js/scores.js`) | [dra-analytics](https://github.com/dra2020/dra-analytics) | MIT |
-| House results | MIT Election Data and Science Lab | Open data |
+| House results, 1976 to 2024 (`data/results.json`) | [MIT Election Data and Science Lab](https://doi.org/10.7910/DVN/IG0UN2), U.S. House 1976–2024, with slips corrected (see `data/LICENSE.md`) | CC0 |
+| House results, 2026 (`data/results-2026.json`) | [Early Returns](https://earlyreturns.vikramrai.com) (formerly polling2026), from Wikipedia's state pages and state election offices, December 23, 2026 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | Past district lines | Jeffrey B. Lewis, Brandon DeVine, Lincoln Pitcher and Kenneth C. Martis, [UCLA](https://cdmaps.polisci.ucla.edu) | Free to use with credit |
+| District lines first used in 2026 (`data/lines/2026.json`) | US Census Bureau, 120th Congress | Public domain |
 | Census blocks, and the precincts built from them (`data/blocks`, `data/shapes`, `data/cuts`) | US Census Bureau, grouped into Dave's precincts and fitted to its totals | CC BY-SA 4.0, like the precincts |
 | Today's lines, block by block (`data/official`) | US Census Bureau block equivalency files | Public domain |
 | 2020 Census, population by place (`data/people`), city limits, rivers and lakes, state and county shapes | US Census Bureau | Public domain |
