@@ -49,4 +49,5 @@ function tell() {
   news.shift(); e.innerHTML = `${c.icon}<div><small>${esc(c.small)}</small><b>${esc(c.title)}</b><span>${esc(c.text)}</span></div>`; e.hidden = false; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); clearTimeout(cheer.t); cheer.t = setTimeout(tell, news.length ? 2600 : 4200)
 }
 $('cheer').onclick = () => { clearTimeout(cheer.t); tell() }
-export function note(html, bind) { const n = $('note'); if (!html) { n.hidden = true; n.textContent = ''; return } n.innerHTML = html; n.hidden = false; bind?.(n); return n }
+// The card beside the map. While drawing it can take the right column ('r') or the left one ('l') instead, so nothing covers the map
+export function note(html, bind, dock) { const n = $('note'); for (const k of ['r', 'l']) document.body.classList.toggle('dock' + k, !!html && k === dock && innerWidth > 640); if (!html) { n.hidden = true; n.textContent = ''; return } n.innerHTML = html; n.hidden = false; bind?.(n); return n }

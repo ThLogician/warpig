@@ -15,7 +15,7 @@ export function ring(counts, center) {
 export function tally(list) { const c = { D: [0, 0, 0, 0, 0], R: [0, 0, 0, 0, 0], T: 0 }; for (const r of list) { if (r.off) continue; if (r.only) c[r.only][0]++; else if (!r.m || r.diff && Math.abs(r.m) < .01) c.T++; else c[r.m > 0 ? 'D' : 'R'][group(r.m)]++ } return c }
 export function party(counts, pick) {
   const n = { D: counts.D.reduce((a, b) => a + b, 0), R: counts.R.reduce((a, b) => a + b, 0) }, order = n.R > n.D ? ['R', 'D'] : ['D', 'R']
-  $('party').innerHTML = order.map(p => `<button data-p="${p}" style="background:${SHADE[p][1]}" class="${pick && S.pick !== p ? 'off' : ''}" ${pick ? `aria-pressed="${S.pick === p}"` : ''}>${p === 'D' ? 'Democratic' : 'Republican'}<b>${S.cmp ? '\u2191' : ''}${n[p]}</b></button>`).join('')
+  $('party').innerHTML = order.map(p => `<button data-p="${p}" style="background:${SHADE[p][1]}" class="${pick && S.pick !== p ? 'off' : ''}" ${pick ? `aria-pressed="${S.pick === p}"` : ''}>${p === 'D' ? 'Democratic' : 'Republican'} <b>${S.cmp ? '\u2191' : ''}${n[p]}</b></button>`).join('')
 }
 export function results() {
   const list = S.st && S.set.seats === 'state' ? races(S.st) : Object.keys(STATES).flatMap(races), c = tally(list)

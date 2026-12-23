@@ -198,14 +198,16 @@ export function fit(shape, st, ms = 0) {   // frame the real outline as it will 
   const xs = pts.map(p => p[0]); const mid = (xs.reduce((a, b) => Math.min(a, b), 9) + xs.reduce((a, b) => Math.max(a, b), -9)) / 2
   now = st; home = { pts, zoom: 0, few: pts.filter((_, i) => i % Math.ceil(pts.length / 260) === 0).map(([x, y]) => new gl.MercatorCoordinate(x, y).toLngLat()), tilt: st === 'AK' || st === 'HI' ? 0 : (mid * 360 - 180 + 96) * .6 }; look(); goHome(ms); around(st)
 }
+// How much of the map's left side an open card covers
+function covered() { const n = $('note'), m = $('map').getBoundingClientRect(), c = n.getBoundingClientRect(); return n.hidden || c.height < m.height * .5 || c.left > m.right - 9 || c.right < m.left + 9 || c.top > m.bottom - 9 ? 0 : Math.min(m.width * .46, c.right - m.left - 20) }
 function frame(bearing) {
   const t = bearing * Math.PI / 180, c = Math.cos(t), s = Math.sin(t); let a = 9, b = 9, x = -9, y = -9
   for (const [u, v] of home.pts) { const p = c * u + s * v, q = c * v - s * u; if (p < a) a = p; if (p > x) x = p; if (q < b) b = q; if (q > y) y = q }
-  const el = $('map'), w = el.clientWidth - 44, h = el.clientHeight - 44, n = $('note'), room = !n.hidden && n.offsetHeight > el.clientHeight * .5 ? Math.min(el.clientWidth * .46, n.offsetLeft + n.offsetWidth - 20) : 0, side = innerWidth > 700 ? 60 : 0, k = Math.min((w - side - room) / (x - a), h / (y - b)), p = (a + x - room / k) / 2, q = (b + y) / 2   // leave room for an open panel
+  const el = $('map'), w = el.clientWidth - 44, h = el.clientHeight - 44, room = covered(), side = innerWidth > 700 ? 60 : 0, k = Math.min((w - side - room) / (x - a), h / (y - b)), p = (a + x - room / k) / 2, q = (b + y) / 2   // leave room for an open panel
   return { center: new gl.MercatorCoordinate(c * p - s * q, s * p + c * q).toLngLat(), zoom: Math.log2(k / 512) }
 }
 function aim(bearing, pitch) {   // tilted land takes less room, so measure it where it would stand and step closer
-  const c = frame(bearing), el = $('map'), n = $('note'), left = !n.hidden && n.offsetHeight > el.clientHeight * .5 ? Math.min(el.clientWidth * .46, n.offsetLeft + n.offsetWidth - 20) : 0, w = el.clientWidth - 110 - left, h = el.clientHeight - 90, was = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }; let { center, zoom } = c; measuring = true
+  const c = frame(bearing), el = $('map'), left = covered(), w = el.clientWidth - 110 - left, h = el.clientHeight - 90, was = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }; let { center, zoom } = c; measuring = true
   for (let i = 0; i < 6; i++) { map.jumpTo({ center, zoom, bearing, pitch }); let a = 1e9, b = 1e9, x = -1e9, y = -1e9; for (const q of home.few) { const p = map.project(q); if (p.x < a) a = p.x; if (p.x > x) x = p.x; if (p.y < b) b = p.y; if (p.y > y) y = p.y } center = map.unproject([(a + x) / 2 + 28 - left / 2, (b + y) / 2]); zoom += Math.log2(Math.min(w / (x - a), h / (y - b))) * .85 }
   map.jumpTo(was); measuring = false; return { center, zoom }
 }
