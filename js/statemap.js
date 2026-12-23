@@ -185,7 +185,9 @@ function aim(bearing, pitch) {   // tilted land takes less room, so measure it w
 export function goHome(ms = 500) { if (!home || !$('map').clientWidth) return; map.resize(); const bearing = up ? 0 : home.tilt, c = three ? aim(bearing, 58) : frame(bearing); if (Math.abs(home.zoom - c.zoom) > .01 || !home.zoom) { home.zoom = c.zoom; look() } map.easeTo({ ...c, bearing, pitch: three ? 58 : 0, duration: ms }); if (three) setTimeout(sliders, ms + 50) }
 export const north = () => { up = !up; $('mNorth').setAttribute('aria-pressed', up); goHome(400) }
 export const is3d = () => three
-export function solid(v) { three = v; if (laid) see('st-tall', v && streets() && !light()); $('m3d').setAttribute('aria-pressed', v); $('tilt').hidden = !v; map.setTerrain(v ? { source: 'dem', exaggeration: S.set.height } : null); map.setPixelRatio(ratio()); goHome(900) }
+export function solid(v, all) {   // close up, the land tilts where he is. From farther out, the whole state does
+  const near = !all && home && map.getZoom() > home.zoom + .5; three = v; if (laid) see('st-tall', v && streets() && !light()); $('m3d').setAttribute('aria-pressed', v); $('tilt').hidden = !v; map.setTerrain(v ? { source: 'dem', exaggeration: S.set.height } : null); map.setPixelRatio(ratio()); if (!near) return goHome(900); map.easeTo({ pitch: v ? 58 : 0, duration: 700 }); setTimeout(sliders, 750)
+}
 function sliders() { $('tiltV').value = map.getPitch(); $('turnV').value = map.getBearing() }
 $('tiltV').oninput = e => map.jumpTo({ pitch: +e.target.value }); $('turnV').oninput = e => map.jumpTo({ bearing: +e.target.value })
 // ---- the Streets background ----
@@ -264,7 +266,7 @@ export async function fly(say) {
   const me = flight = Date.now(), was = three; glide(); if (!three) { three = true; $('m3d').setAttribute('aria-pressed', true); $('tilt').hidden = false; map.setTerrain({ source: 'dem', exaggeration: S.set.height }) }
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches
   for (const [name, y, x, z, bearing] of STOPS) { if (flight !== me) return; say(name, true); const o = { center: [x, y], zoom: z, bearing, pitch: 66 }; calm ? map.jumpTo(o) : map.easeTo({ ...o, duration: 7000, easing: t => t * t * (3 - 2 * t) }); await new Promise(r => setTimeout(r, calm ? 3500 : 7600)) }
-  if (flight === me) { flight = 0; glide(); was ? goHome(3000) : solid(false); say('') ; $('says').style.opacity = 0 }
+  if (flight === me) { flight = 0; glide(); was ? goHome(3000) : solid(false, true); say('') ; $('says').style.opacity = 0 }
 }
 new MutationObserver(() => { if (home && !flight && map && Math.abs(map.getZoom() - home.zoom) < .05) goHome(400) }).observe($('note'), { attributeFilter: ['hidden'] })   // slide over when a panel opens or closes
 addEventListener('keydown', stopFlight); $('map').addEventListener('pointerdown', stopFlight)

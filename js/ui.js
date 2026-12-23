@@ -4,12 +4,12 @@ export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<':
 export const num = n => Math.round(n).toLocaleString('en-US')
 export const pct = (n, d = 1) => `${n.toFixed(d)}%`
 export const signed = (n, d = 1) => Math.abs(n) < .5 * 10 ** -d ? (0).toFixed(d) : `${n < 0 ? '\u2212' : '+'}${Math.abs(n).toFixed(d)}`
-const menu = $('menu'); let owner = null, timer
+const menu = $('menu'), touching = new Set(); let owner = null, timer, early = false
 export function shut() { if (owner && menu.contains(document.activeElement)) owner.focus?.(); if (owner) owner.setAttribute('aria-expanded', 'false'); owner = null; menu.hidden = true }
 // rows: { t, s?, on?, off?, cut?, go }  or  { html, bind }
 export const enter = () => menu.querySelector('button:not(:disabled),input')?.focus()   // for a menu opened from the keyboard
 export function open(btn, rows) {
-  shut(); clearTimeout(timer); owner = btn; btn.setAttribute('aria-expanded', 'true'); menu.textContent = ''
+  shut(); clearTimeout(timer); early = touching.size > 0; owner = btn; btn.setAttribute('aria-expanded', 'true'); menu.textContent = ''
   for (const r of rows) {
     let e
     if (r.html) { e = document.createElement(r.tag ?? 'label'); e.innerHTML = r.html; r.bind?.(e) }
@@ -29,7 +29,10 @@ export function menuButton(btn, rows, step) {
 menu.addEventListener('keydown', e => { const k = { ArrowDown: 1, ArrowUp: -1 }[e.key], l = [...menu.querySelectorAll('button:not(:disabled),input')], i = l.indexOf(document.activeElement); if (!k || document.activeElement.type === 'range') return; e.preventDefault(); e.stopPropagation(); l[(i + k + l.length) % l.length]?.focus() })
 const later = () => { timer = setTimeout(() => { if (!menu.contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') shut() }, 180) }
 menu.addEventListener('pointerenter', () => clearTimeout(timer)); menu.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') later() })
-addEventListener('pointerdown', e => { if (owner && !menu.contains(e.target) && !owner.contains(e.target)) shut() }, true)
+// A menu that opens under a pressed finger ignores that finger lifting. And a tap outside an open menu only closes it: it never paints the map underneath.
+addEventListener('pointerdown', e => { early = false; if (e.pointerType !== 'mouse') touching.add(e.pointerId); if (owner && !menu.contains(e.target) && !owner.contains(e.target)) { shut(); if ($('map').contains(e.target)) e.stopPropagation() } }, true)
+for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => touching.delete(e.pointerId), true)
+menu.addEventListener('click', e => { if (early && e.detail) { e.stopPropagation(); e.preventDefault() } }, true)
 export const menuOpen = () => owner
 export function dialog(html, bind) { const d = $('dlg'); d.innerHTML = html; bind?.(d); if (!d.open) d.showModal(); d.onclick = e => { if (e.target === d || e.target.closest('[data-x]')) d.close() }; return d }
 export function save(name, body, type = 'text/plain') { const a = document.createElement('a'); a.href = URL.createObjectURL(body instanceof Blob ? body : new Blob([body], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }

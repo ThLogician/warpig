@@ -42,7 +42,7 @@ export class MapControls {
     listen(el, 'pointermove', this.moved)
     listen(el, 'pointerup', this.up)
     listen(el, 'pointercancel', this.up)
-    listen(el, 'pointerleave', () => this.on.leave?.())
+    listen(el, 'pointerleave', e => { if (e.pointerType !== 'touch') this.on.leave?.() })   // a lifted finger leaves its card up
     listen(el, 'wheel', this.wheel)
     listen(el, 'contextmenu', e => e.preventDefault())
     // Safari reports a trackpad pinch with its own events

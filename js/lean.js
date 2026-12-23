@@ -28,10 +28,11 @@ let on = null, vote = ''
 export const showing = () => !!on
 const paint = () => { const { L } = on, [d, r] = votesOf(L, vote, 0); for (let i = 0; i < L.n; i++) sm.map.setFeatureState({ source: 'units', sourceLayer: 'p', id: i }, { c: d[i] + r[i] > 0 ? leanTone((d[i] - r[i]) / (d[i] + r[i]) * 100) : NOBODY }); key(leanKey(vote), () => open(K, votes(L, vote, v => { vote = v; paint() }))) }
 export const votes = (L, now, go) => { const all = Object.keys(L.u.votes); return [...all.filter(k => k.endsWith('_COMP')), ...all.filter(k => !k.endsWith('_COMP')).reverse()].map(k => ({ t: voteName(k), on: k === now, go: () => go(k) })) }
+const away1 = () => { if (on) away() }
 export async function explore(yes = !on) {
-  $('mLean').setAttribute('aria-pressed', !!yes); if (!yes) { if (on) { on = null; key(); uncard(); ring(null, -1); for (const k of ['units', 'fine']) sm.see(k, false); sm.fills(true); sm.strong(false) } return }
+  sm.map?.off('movestart', away1); $('mLean').setAttribute('aria-pressed', !!yes); if (!yes) { if (on) { on = null; key(); uncard(); ring(null, -1); for (const k of ['units', 'fine']) sm.see(k, false); sm.fills(true); sm.strong(false) } return }
   const st = S.st; let L; try { L = await land(st) } catch { $('mLean').setAttribute('aria-pressed', false); return say('That needs the internet the first time') } if (S.st !== st || S.draw) return
-  sm.ground(st); on = { L }; if (!hasVote(L, vote)) vote = L.u.votes['20_PRES'] ? '20_PRES' : pickVote(L); paint(); sm.fills(false); sm.strong(true); sm.see('units', true); sm.see('fine', true)
+  sm.ground(st); on = { L }; if (!hasVote(L, vote)) vote = L.u.votes['20_PRES'] ? '20_PRES' : pickVote(L); paint(); sm.fills(false); sm.strong(true); sm.see('units', true); sm.see('fine', true); sm.map.on('movestart', away1)   // the card belongs to a spot, so it goes when the map moves
 }
 export function under(p) {   // the card for this spot, or nothing off the edge of the state
   const { L } = on, q = sm.map.unproject([p.x, p.y]), i = L.find(q.lng, q.lat); ring(L, i); if (i < 0) return uncard(); const [d, r] = votesOf(L, vote, 0)
