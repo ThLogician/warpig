@@ -3,11 +3,15 @@ import * as gl from '../lib/maplibre-gl.js'
 import { feature, mesh, merge } from '../lib/geo.js'
 import { S, FIPS, load, keep } from './model.js'
 import { MapControls } from './controls.js'
-import { $ } from './ui.js'
+import { $, say } from './ui.js'
 import { LOOK } from './looks.js'
+import { ask as shapes } from './ask.js'
 gl.setWorkerUrl(new URL('../lib/maplibre-gl-worker.js', import.meta.url).href)
 export let map, controls, on = {}
 let home, three = false, up = false, shipped, flatTile, slow = 0, now = 'VA', measuring = false
+// The street map's lettering, kept with the app so names need no outside font server
+const FONTS = Object.fromEntries([['Roboto', 'roboto'], ['Roboto Medium', 'roboto-medium'], ['Roboto Italic', 'roboto-italic']].map(([n, f]) => [n, [[f, ['U+0000-00FF', 'U+0131', 'U+0152-0153', 'U+02BB-02BC', 'U+02C6', 'U+02DA', 'U+02DC', 'U+2000-206F', 'U+20AC', 'U+2122', 'U+2191', 'U+2193', 'U+2212', 'U+2215', 'U+FEFF', 'U+FFFD']], [f + '-ext', ['U+0100-02BA', 'U+02BD-02C5', 'U+02C7-02CC', 'U+02CE-02D7', 'U+02DD-02FF', 'U+1E00-1E9F', 'U+1EF2-1EFF', 'U+2020', 'U+20A0-20AB', 'U+20AD-20C0', 'U+2113']]].map(([k, r]) => ({ url: new URL(`../fonts/${k}.woff2`, import.meta.url).href, 'unicode-range': r }))]))
+const NEAR = 9, SOON = 8   // from 9 in, exploring shows exact lines. They start loading at 8
 const EMPTY = { type: 'FeatureCollection', features: [] }, REMOTE = 'https://tiles.mapterhorn.com/'
 const flat = async () => { if (!flatTile) { const c = new OffscreenCanvas(512, 512), x = c.getContext('2d'); x.fillStyle = 'rgb(128,0,0)'; x.fillRect(0, 0, 512, 512); flatTile = await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer() } return flatTile.slice(0) }
 const where = k => shipped?.has(k) ? new URL(`data/terrain/${k}.webp`, document.baseURI).href : `${REMOTE}${k.replaceAll('-', '/')}.webp`
@@ -18,13 +22,16 @@ gl.addProtocol('dem', async (q, abort) => {
   if (!r.ok) throw Error('no terrain')
   return { data: await r.arrayBuffer() }
 })
+// Precincts, blocks and district lines come from the map worker as tiles. wp://kind/state/turn/z/x/y
+gl.addProtocol('wp', async q => { const [kind, st, , z, x, y] = q.url.slice(5).split('/'); return { data: await shapes({ do: 'tile', kind, st, z: +z, x: +x, y: +y }) } })
+const cut = (kind, st, turn, more) => ({ type: 'vector', tiles: [`wp://${kind}/${st}/${turn}/{z}/{x}/{y}`], minzoom: 0, maxzoom: 14, ...more })
 // Contour lines and ridgelines are drawn from the same height tiles by a background worker, so they cover every state
 let artist, asked = 0; const waiting = new Map()
 function ask(q, move) {
   if (!artist) { artist = new Worker(new URL('./topo.js', import.meta.url)); artist.onmessage = ({ data: d }) => { const w = waiting.get(d.id); waiting.delete(d.id); d.bad ? w?.[1](Error(d.bad)) : w?.[0](d.out) } }
   return new Promise((ok, no) => { waiting.set(++asked, [ok, no]); artist.postMessage({ ...q, id: asked }, move) })
 }
-gl.addProtocol('topo', async q => { const [k, f] = q.url.slice(7).split('/'), [z, , y] = k.split('-').map(Number); return { data: await ask({ url: where(k), z, y, contours: f[0] === '1', ridges: f[1] === '1', gap: ({ 2: 4000, 3: 2000, 4: 2000, 5: 1000, 6: 1000, 7: 500, 8: 500, 9: 200, 10: 100, 11: 100 }[z] ?? 50) / +f.slice(2) }) } })
+gl.addProtocol('topo', async q => { const [k, f] = q.url.slice(7).split('/'), [z, , y] = k.split('-').map(Number); return { data: await ask({ url: where(k), z, y, contours: f[0] === '1', ridges: f[1] === '1', gap: ({ 2: 4000, 3: 2000, 4: 2000, 5: 1000, 6: 1000, 7: 500, 8: 500, 9: 200, 10: 100, 11: 100, 12: 50, 13: 40, 14: 20 }[z] ?? 50) / +f.slice(2) }) } })
 // Lowest and highest land in each state, in feet
 const LAND = Object.fromEntries('AK0-20235 AL0-2408 AR59-2725 AZ79-12630 CA0-14491 CO3366-14432 CT0-2451 DE0-449 FL0-433 GA0-4782 HI0-13791 IA486-1663 ID725-12656 IL256-1227 IN335-1250 KS702-4040 KY257-4139 LA0-489 MA0-3491 MD0-3368 ME0-5264 MI571-2013 MN597-2297 MO112-1772 MS0-748 MT1870-12733 NC0-6681 ND778-3461 NE846-5428 NH0-6283 NJ0-1803 NM2877-13156 NV482-13130 NY0-5336 OH223-1547 OK302-4975 OR0-11234 PA0-3210 RI0-810 SC0-3550 SD965-7175 TN177-6644 TX0-8630 UT2428-13447 VA0-5729 VT92-4391 WA0-14408 WI407-1947 WV167-4864 WY3153-13798'.split(' ').map(s => [s.slice(0, 2), s.slice(2).split('-').map(Number)]))
 const RAMP = [[0, '#2c5a44'], [.03, '#3f7350'], [.09, '#6f955b'], [.18, '#a9a866'], [.32, '#bd9a5e'], [.5, '#a06f47'], [.72, '#86695c'], [.88, '#a79d97'], [1, '#efebe5']]
@@ -37,32 +44,40 @@ export async function setup() {
   map = new gl.Map({
     container: 'map', interactive: false, attributionControl: false, maxPitch: 78, fadeDuration: 0, pixelRatio: ratio(), canvasContextAttributes: { antialias: false, preserveDrawingBuffer: false }, center: [-79, 37.7], zoom: 6, renderWorldCopies: false,
     style: {
-      version: 8, sources: {
-        dem: { type: 'raster-dem', tiles: ['dem://{z}-{x}-{y}'], tileSize: 512, encoding: 'terrarium', maxzoom: 12, minzoom: 2 }, hills: { type: 'raster-dem', tiles: ['dem://{z}-{x}-{y}'], tileSize: 512, encoding: 'terrarium', maxzoom: 12, minzoom: 2 },
-        topo: { type: 'raster', tiles: ['topo://{z}-{x}-{y}/001'], tileSize: 512, minzoom: 2, maxzoom: 12 }, water: src(), towns: src(), cnames: src(), city: src(), pins: src(), over: src(), dots: src(),
-        land: src(), area: { ...src(), promoteId: 'd' }, units: src(), lines: src(), fine: src(), county: src(), mask: src(), extra: src(), other: src(), names: src() },
+      version: 8, 'font-faces': FONTS, sources: {
+        dem: { type: 'raster-dem', tiles: ['dem://{z}-{x}-{y}'], tileSize: 512, encoding: 'terrarium', maxzoom: 13, minzoom: 2 }, hills: { type: 'raster-dem', tiles: ['dem://{z}-{x}-{y}'], tileSize: 512, encoding: 'terrarium', maxzoom: 14, minzoom: 2 },
+        topo: { type: 'raster', tiles: ['topo://{z}-{x}-{y}/001'], tileSize: 512, minzoom: 2, maxzoom: 14 }, water: src(), towns: src(), cnames: src(), pins: src(), over: src(), dots: src(),
+        land: src(), area: { ...src(), promoteId: 'd' }, units: cut('u', '-', 0), blocks: cut('b', '-', 0, { minzoom: 12 }), dist: cut('d', '-', 0), seats: cut('a', '-', 0), pieces: src(), land2: src(), mask2: src(), lines: src(), mask: src(), extra: src(), spot: src(), other: src(), names: src() },
       layers: [
         { id: 'bg', type: 'background', paint: { 'background-color': '#000' } },
-        { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': '#6f7178', 'fill-antialias': false } },
+        { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': '#6f7178', 'fill-antialias': false } }, { id: 'land2', type: 'fill', source: 'land2', minzoom: SOON, paint: { 'fill-color': '#6f7178', 'fill-antialias': false } },
         { id: 'tint', type: 'color-relief', source: 'hills', layout: { visibility: 'none' }, paint: { 'color-relief-color': ['interpolate', ['linear'], ['elevation'], 0, '#2c5a44', 1700, '#efebe5'], 'color-relief-opacity': 1 } },
         { id: 'area', type: 'fill', source: 'area', paint: { 'fill-color': ['coalesce', ['feature-state', 'c'], '#6C6E74'], 'fill-opacity': .78, 'fill-antialias': false } },
-        { id: 'units', type: 'fill', source: 'units', layout: { visibility: 'none' }, paint: { 'fill-color': ['coalesce', ['feature-state', 'c'], '#6C6E74'], 'fill-opacity': .78, 'fill-antialias': false } },
+        { id: 'seats', type: 'fill', source: 'seats', 'source-layer': 'a', minzoom: SOON, layout: { visibility: 'none' }, paint: { 'fill-color': ['coalesce', ['feature-state', 'c'], '#6C6E74'], 'fill-opacity': .78, 'fill-antialias': false } },
+        { id: 'units', type: 'fill', source: 'units', 'source-layer': 'p', layout: { visibility: 'none' }, paint: { 'fill-color': ['coalesce', ['feature-state', 'c'], '#6C6E74'], 'fill-opacity': .78, 'fill-antialias': false } },
+        { id: 'pieces', type: 'fill', source: 'pieces', maxzoom: 12, layout: { visibility: 'none' }, paint: { 'fill-color': ['get', 'c'], 'fill-opacity': .78, 'fill-antialias': false } },
+        { id: 'blocks', type: 'fill', source: 'blocks', 'source-layer': 'b', minzoom: 12, layout: { visibility: 'none' }, paint: { 'fill-color': ['coalesce', ['feature-state', 'c'], 'rgba(0,0,0,0)'], 'fill-opacity': .78, 'fill-antialias': false } },
         { id: 'hills', type: 'hillshade', source: 'hills', paint: { 'hillshade-exaggeration': .85, 'hillshade-shadow-color': 'rgba(0,0,0,.75)', 'hillshade-highlight-color': 'rgba(255,255,255,.5)', 'hillshade-accent-color': 'rgba(0,0,0,.35)' } },
-        { id: 'flip', type: 'fill', source: 'area', filter: ['==', ['get', 'd'], -1], paint: { 'fill-pattern': 'flip' } },
+        { id: 'flip', type: 'fill', source: 'area', filter: ['==', ['get', 'd'], -1], paint: { 'fill-pattern': 'flip' } }, { id: 'flip2', type: 'fill', source: 'seats', 'source-layer': 'a', minzoom: SOON, layout: { visibility: 'none' }, filter: ['==', ['id'], -1], paint: { 'fill-pattern': 'flip' } },
         { id: 'topo', type: 'raster', source: 'topo', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0 } },
-        { id: 'water', type: 'fill', source: 'water', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#0c1c2b', 'fill-opacity': .9 } },
+        { id: 'water', type: 'fill', source: 'water', maxzoom: 12, filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#0c1c2b', 'fill-opacity': .9 } },
+        { id: 'wet', type: 'fill', source: 'blocks', 'source-layer': 'w', minzoom: 12, paint: { 'fill-color': '#0c1c2b', 'fill-opacity': .9, 'fill-antialias': false } },
         { id: 'streams', type: 'line', source: 'water', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#4d93bd', 'line-opacity': 0, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, .7, 9, 1.6, 12, 3] } },
         { id: 'dots', type: 'circle', source: 'dots', paint: { 'circle-color': ['match', ['get', 'g'], 1, '#d8d2c2', 2, '#e8a33c', 3, '#35b8a4', 4, '#c58be0', '#e5df55'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 1.05, 9, 2, 12, 3.6] } },
-        { id: 'fine', type: 'line', source: 'fine', minzoom: 7.5, layout: { visibility: 'none' }, paint: { 'line-color': '#000', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 7.5, .12, 10, .45], 'line-width': .7 } },
-        { id: 'county', type: 'line', source: 'county', paint: { 'line-color': '#000', 'line-opacity': .4, 'line-width': 1 } },
-        { id: 'city', type: 'line', source: 'city', paint: { 'line-color': '#ffe9c4', 'line-opacity': .75, 'line-width': 1.1 } },
+        { id: 'mesh', type: 'line', source: 'blocks', 'source-layer': 'm', minzoom: 12, layout: { visibility: 'none', 'line-join': 'round' }, paint: { 'line-color': '#000', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 12, .16, 14, .42], 'line-width': ['interpolate', ['linear'], ['zoom'], 12, .5, 16, 1] } },
+        { id: 'fine', type: 'line', source: 'units', 'source-layer': 'l', minzoom: 7.5, layout: { visibility: 'none', 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#000', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 7.5, .12, 10, .45], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, .7, 14, 1.6] } },
+        { id: 'county', type: 'line', source: 'units', 'source-layer': 'c', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#000', 'line-opacity': .4, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1, 14, 2.4] } },
+        { id: 'city', type: 'line', source: 'units', 'source-layer': 't', layout: { visibility: 'none', 'line-join': 'round' }, paint: { 'line-color': '#ffe9c4', 'line-opacity': .75, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.1, 14, 2] } },
         { id: 'extra', type: 'line', source: 'extra', paint: { 'line-color': '#fff', 'line-width': 1.6 } },
+        { id: 'spot2', type: 'line', source: 'spot', layout: { 'line-join': 'round' }, paint: { 'line-color': '#000', 'line-opacity': .55, 'line-width': 4.5 } }, { id: 'spot', type: 'line', source: 'spot', layout: { 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 2 } },
         { id: 'glow', type: 'line', source: 'lines', layout: { visibility: 'none', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 8, 'line-blur': 6, 'line-opacity': .7 } },
         { id: 'lines', type: 'line', source: 'lines', layout: { 'line-join': 'round' }, paint: { 'line-color': '#101116', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.8, 10, 3.6] } },
+        { id: 'dglow', type: 'line', source: 'dist', 'source-layer': 'd', layout: { visibility: 'none', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 8, 'line-blur': 6, 'line-opacity': .7 } },
+        { id: 'dist', type: 'line', source: 'dist', 'source-layer': 'd', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#101116', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.8, 10, 3.6] } },
         { id: 'other', type: 'line', source: 'other', layout: { 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 2.2, 'line-dasharray': [2.5, 1.6] } },
         { id: 'pick', type: 'line', source: 'area', filter: ['==', ['get', 'd'], -1], paint: { 'line-color': '#fff', 'line-width': 2.6 } },
         { id: 'over', type: 'line', source: 'over', layout: { 'line-join': 'round' }, paint: { 'line-color': '#7fe0ff', 'line-width': 1.8 } },
-        { id: 'mask', type: 'fill', source: 'mask', paint: { 'fill-color': '#000', 'fill-antialias': false } },
+        { id: 'mask', type: 'fill', source: 'mask', paint: { 'fill-color': '#000', 'fill-antialias': false } }, { id: 'mask2', type: 'fill', source: 'mask2', minzoom: SOON, paint: { 'fill-color': '#000', 'fill-antialias': false } },
         { id: 'cnames', type: 'symbol', source: 'cnames', minzoom: 7.4, layout: { 'icon-image': ['get', 'i'], 'icon-padding': 3 } },
         { id: 'towns', type: 'symbol', source: 'towns', layout: { 'icon-image': ['get', 'i'], 'icon-anchor': ['case', ['has', 'e'], 'right', 'left'], 'icon-offset': ['case', ['has', 'e'], ['literal', [6, 0]], ['literal', [-6, 0]]], 'icon-padding': 2, 'symbol-sort-key': ['get', 'k'] } },
         { id: 'pins', type: 'symbol', source: 'pins', layout: { 'icon-image': ['get', 'i'], 'icon-anchor': 'left', 'icon-offset': [-10, 0], 'icon-allow-overlap': true } },
@@ -70,10 +85,12 @@ export async function setup() {
       ],
     },
   })
-  map.on('error', e => { if (location.search.includes('test')) console.log('MAP', e.error?.message) })                 // a missing tile keeps the coarser one on screen
+  map.on('error', e => { if (location.search.includes('test')) console.log('MAP', e.error?.message); if (e.sourceId === 'streets' && !lost) { lost = true; say('Streets need the internet the first time you look somewhere'); setTimeout(() => { lost = false }, 6e4) } })                 // a missing tile keeps the coarser one on screen
   const type = Promise.all(['700 34px Cabin', '400 25px Cabin'].map(f => document.fonts.load(f))).catch(() => 0)
-  map.setMissingStyleImageResolver(async n => { await type; if (map.hasImage(n)) return; if (n === 'flip') { const s = 16, d = new Uint8Array(s * s * 4); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if ((x + y) % s < s / 2) d[(y * s + x) * 4 + 3] = 75; map.addImage(n, { width: s, height: s, data: d }, { pixelRatio: 2 }) } else if (n[1] === ':') map.addImage(n, tag(n.slice(2), n[0]), { pixelRatio: 2 }) })
+  map.setMissingStyleImageResolver(async n => { await type; if (map.hasImage(n)) return; if (n === 'flip') { const s = 16, d = new Uint8Array(s * s * 4); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if ((x + y) % s < s / 2) d[(y * s + x) * 4 + 3] = 75; map.addImage(n, { width: s, height: s, data: d }, { pixelRatio: 2 }) } else if (/^(shield|poi)-/.test(n)) { const p = await street.icon(n, dark()); if (!map.hasImage(n)) map.addImage(n, p, { pixelRatio: 3 }) } else if (n[1] === ':') map.addImage(n, tag(n.slice(2), n[0]), { pixelRatio: 2 }) })
   await new Promise(r => map.once('style.load', r))
+  map.on('sourcedata', e => { if (due.size && due.has(e.sourceId)) settle(e.sourceId); if (exact && !close && (e.sourceId === 'seats' || e.sourceId === 'dist')) take() }); map.on('idle', () => { for (const k of [...due.keys()]) settle(k); take() })
+  let z0 = 0; map.on('zoom', () => { const z = map.getZoom(); if (close && z0 < NEAR && z >= NEAR && !landed()) { close = false; veil() } z0 = z })
   const el = $('map')
   controls = new MapControls(el, {
     tap: (p, sel) => { on.tap?.(p, sel); here(p) }, paintStart: p => on.paintStart?.(p), paintMove: p => on.paintMove?.(p), paintEnd: () => on.paintEnd?.(), paintCancel: () => on.paintCancel?.(), paintCount: () => on.paintCount?.() ?? 0,
@@ -83,7 +100,7 @@ export async function setup() {
   new ResizeObserver(() => map.resize()).observe(el); let seenAt; map.on('moveend', () => { if (measuring) return; const k = `${map.getZoom().toFixed(2)} ${map.getBearing().toFixed()} ${map.getPitch().toFixed()}`; if (k !== seenAt) { seenAt = k; if (labels.length < 20) spread() } })
   let last = 0, busy = 0; map.on('render', () => { const t = performance.now(); if (three && last && t - last < 400) { busy = busy * .9 + (t - last) * .1; if (busy > 55 && S.set.quality === 'auto' && !slow) { slow = 1; map.setPixelRatio(ratio()) } } last = t })
 }
-export function zoom(by, p, ms = 0) { const z = Math.max(home ? home.zoom - .4 : 4, Math.min(16, map.getZoom() + Math.log2(by))); map.easeTo({ zoom: z, duration: ms, ...(p ? { around: map.unproject([p.x, p.y]) } : {}) }) }
+export function zoom(by, p, ms = 0) { const z = Math.max(home ? home.zoom - .4 : 4, Math.min(18, map.getZoom() + Math.log2(by))); map.easeTo({ zoom: z, duration: ms, ...(p ? { around: map.unproject([p.x, p.y]) } : {}) }) }
 export const middle = () => ({ x: $('map').clientWidth / 2, y: $('map').clientHeight / 2 })
 // Labels are drawn once each: n district, t town, c county, p landmark
 const LABEL = { n: ['700 34px', 'label', 9, 0], t: ['400 25px', 'town', 6, 16], u: ['400 25px', 'town', 6, 16], c: ['400 23px', 'cname', 6, 0], p: ['700 25px', 'label', 7, 24] }
@@ -118,11 +135,36 @@ function spread() {
   set('names', { type: 'FeatureCollection', features: labels.map((l, i) => { const q = p[i], far = Math.hypot(q.x - q.still.x, q.y - q.still.y); return { type: 'Feature', properties: { i: 'n:' + l.t, k: -(l.size ?? 0) }, geometry: { type: 'Point', coordinates: far > 1 && far < 40 ? map.unproject([q.x, q.y]).toArray() : l.at } } }) })
 }
 let counties
-export async function countyLines(st) { counties ??= await load('data/counties.json'); const f = Object.keys(FIPS).find(k => FIPS[k] === st), t = counties; return { type: 'Feature', properties: {}, geometry: mesh(t, { type: 'GeometryCollection', geometries: t.objects.counties.geometries.filter(g => String(g.id).padStart(5, '0').startsWith(f)) }, (a, b) => a !== b) } }
-export function land(shape) {   // everything outside this outline goes dark
-  const polys = shape.type === 'Polygon' ? [shape.coordinates] : shape.coordinates, holes = polys.map(p => p[0]).filter(r => r.length > 3)
-  set('land', { type: 'Feature', properties: {}, geometry: shape }); set('mask', { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-200, -5], [10, -5], [10, 80], [-200, 80], [-200, -5]].map(([x, y]) => [Math.max(-179.99, x), y]), ...holes] } })
+// ---- the state's own shapes: precincts, blocks, county and district lines ----
+let shown = '-', turn = 0
+// The map library ignores a new address for any tile still on its way, so a new one waits until the last ones have landed
+const due = new Map(), settle = k => { if (due.has(k) && map.isSourceLoaded(k)) { const u = due.get(k); due.delete(k); map.getSource(k).setTiles([u]) } }, swap = (k, u) => { due.set(k, u + '/{z}/{x}/{y}'); settle(k) }
+export function ground(st) { if (shown === st) return; shown = st; for (const [s, l] of [['units', 'p'], ['blocks', 'b']]) map.removeFeatureState({ source: s, sourceLayer: l }); swap('units', `wp://u/${st}/0`); swap('blocks', `wp://b/${st}/0`); swap('dist', 'wp://d/-/0') }
+export const places = (st, place) => shapes({ do: 'place', st, place }).then(() => { if (shown === st) swap('units', `wp://u/${st}/${++turn}`) })
+export function districts(P) {   // hand the worker who is in which district, then ask for fresh lines
+  if (!P) return swap('dist', `wp://d/-/${++turn}`); assign(P.L.st, P.d.slice(), [...P.split.values()].map(o => ({ u: o.u, d: o.d.slice() }))); swap('dist', `wp://d/${P.L.st}/${++turn}`)
 }
+const assign = (st, d, split) => shapes({ do: 'assign', st, d, split }, [d.buffer, ...split.map(o => o.d.buffer)])
+// While exploring, light shapes draw the whole state. Close up, exact ones load behind them and take over only when every piece has landed, so nothing blinks
+let exact = false, close = false, bare = false
+const full = { area: .78, flip: 1, mask: 1, land: 1, lines: 1, glow: .7, pick: 1, seats: .78, flip2: 1, mask2: 1, land2: 1, dist: 1, dglow: .7 }, LIGHT = ['area', 'flip', 'mask', 'land', 'lines', 'glow', 'pick'], SHARP = ['seats', 'flip2', 'mask2', 'land2', 'dist', 'dglow']
+const landed = () => ['seats', 'dist'].every(k => !due.has(k) && map.isSourceLoaded(k)), take = () => { if (exact && !close && !flight && map.getZoom() >= SOON && landed()) { close = true; veil() } }
+function veil() { const v = exact && close, put = (l, o) => map.setPaintProperty(l, `${map.getLayer(l).type}-opacity`, o); for (const l of LIGHT) put(l, v ? ['step', ['zoom'], full[l], NEAR, 0] : full[l]); for (const l of SHARP) put(l, !exact ? full[l] : v ? ['step', ['zoom'], 0, NEAR, full[l]] : 0) }
+const working = () => { for (const l of ['seats', 'flip2']) see(l, exact && !bare && !flight); for (const l of ['dist', 'dglow']) map.setLayerZoomRange(l, exact ? flight ? 24 : SOON : 0, 24) }   // exact shapes load only while they're wanted
+export const fills = v => { bare = !v; see('area', v); see('flip', v); working() }   // the districts' own colors, on or off
+export function precise(st, d, split, edge) {
+  const on = !!st; if (!on && !exact) return; exact = on; close = false; veil(); working()
+  if (!on) { for (const k of ['land2', 'mask2']) set(k); swap('seats', 'wp://a/-/0'); return districts(null) }
+  assign(st, d, split); swap('dist', `wp://d/${st}/${++turn}`); swap('seats', `wp://a/${st}/${turn}`); if (edge) { set('land2', { type: 'Feature', properties: {}, geometry: edge }); set('mask2', outside(edge)) }
+}
+export const colored = () => exact && close && map.getZoom() >= NEAR ? ['seats'] : ['area']   // which layer's colors he's looking at
+const glide = () => { if (!exact) return; close = false; veil(); working() }   // a flight moves faster than exact shapes can load, so it keeps the light ones
+export const paint = (d, c) => { map.setFeatureState({ source: 'area', id: d }, { c }); map.setFeatureState({ source: 'seats', sourceLayer: 'a', id: d }, { c }) }
+export const see = (l, v) => map.setLayoutProperty(l, 'visibility', v ? 'visible' : 'none')
+export function land(shape) {   // everything outside this outline goes dark
+  set('land', { type: 'Feature', properties: {}, geometry: shape }); set('mask', outside(shape))
+}
+const outside = g => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-200, -5], [10, -5], [10, 80], [-200, 80], [-200, -5]].map(([x, y]) => [Math.max(-179.99, x), y]), ...(g.type === 'Polygon' ? [g.coordinates] : g.coordinates).map(p => p[0]).filter(r => r.length > 3)] } })
 export function fit(shape, st, ms = 0) {   // frame the real outline as it will sit on screen, not just its box
   const polys = shape.type === 'Polygon' ? [shape.coordinates] : shape.coordinates, pts = []
   for (const p of polys) for (let i = 0; i < p[0].length; i += p[0].length > 400 ? 5 : 1) { const [x, y] = p[0][i]; if (!(st === 'AK' && x > 0) && !(st === 'HI' && x < -161)) { const m = gl.MercatorCoordinate.fromLngLat([x, y]); pts.push([m.x, m.y]) } }
@@ -143,24 +185,40 @@ function aim(bearing, pitch) {   // tilted land takes less room, so measure it w
 export function goHome(ms = 500) { if (!home || !$('map').clientWidth) return; map.resize(); const bearing = up ? 0 : home.tilt, c = three ? aim(bearing, 58) : frame(bearing); if (Math.abs(home.zoom - c.zoom) > .01 || !home.zoom) { home.zoom = c.zoom; look() } map.easeTo({ ...c, bearing, pitch: three ? 58 : 0, duration: ms }); if (three) setTimeout(sliders, ms + 50) }
 export const north = () => { up = !up; $('mNorth').setAttribute('aria-pressed', up); goHome(400) }
 export const is3d = () => three
-export function solid(v) { three = v; $('m3d').setAttribute('aria-pressed', v); $('tilt').hidden = !v; map.setTerrain(v ? { source: 'dem', exaggeration: S.set.height } : null); map.setPixelRatio(ratio()); goHome(900) }
+export function solid(v) { three = v; if (laid) see('st-tall', v && streets() && !light()); $('m3d').setAttribute('aria-pressed', v); $('tilt').hidden = !v; map.setTerrain(v ? { source: 'dem', exaggeration: S.set.height } : null); map.setPixelRatio(ratio()); goHome(900) }
 function sliders() { $('tiltV').value = map.getPitch(); $('turnV').value = map.getBearing() }
 $('tiltV').oninput = e => map.jumpTo({ pitch: +e.target.value }); $('turnV').oninput = e => map.jumpTo({ bearing: +e.target.value })
+// ---- the Streets background ----
+let lost = false, street, laid = '', bringing = false, vivid = false
+export const strong = v => { if (vivid !== v) { vivid = v; look() } }   // precinct shading needs more color than districts do
+const ours = () => map.getLayersOrder().filter(l => l.startsWith('st-')), streets = () => S.set.streets && !S.set.topo, dark = () => LOOK().id === 'night'
+// What his look changes while streets are showing: light land, quieter shading, and lines that stand clear of the roads
+const wear = () => { const l = LOOK(); if (!streets() || !street) return l; const C = street.palette(l.id), n = dark(); return { ...l, id: l.id + '+streets', back: C.land, land: C.land, pale: C.land, veil: C.veil, line: n ? l.line : '#17181d', fine: n ? '#aab6e6' : '#30313a', fineO: n ? .5 : .85, county: n ? '#b3a9dd' : '#4c3f63', countyO: .55, glow: n ? l.glow : ['#fff', 9, 3, .85], shadow: n ? 'rgba(0,0,0,.6)' : 'rgba(84,78,104,.5)', high: n ? 'rgba(150,170,230,.12)' : 'rgba(255,255,255,.55)', accent: n ? 'rgba(0,0,0,.25)' : 'rgba(96,86,76,.2)' } }
+async function lay() {   // put the street layers in place, each group at its own depth
+  if (bringing) return; bringing = true
+  try {
+    street ??= await import('./streets.js'); const id = dark() ? 'night' : 'day'; if (laid !== id) {
+      for (const l of ours()) map.removeLayer(l); for (const i of map.listImages()) if (/^(shield|poi)-/.test(i)) map.removeImage(i); laid = id
+      if (!map.getSource('streets')) map.addSource('streets', { type: 'vector', url: street.TILES }); const g = street.layers(street.palette(LOOK().id)); for (const [k, before] of [['under', 'area'], ['over', 'mesh'], ['tall', 'mask'], ['top', 'mask']]) for (const l of g[k]) map.addLayer(l, before)
+    }
+  } finally { bringing = false } look()
+}
 let tiles = ''
 export function look() {
-  if (!map) return; const s = S.set, T = s.topo, [lo, hi] = LAND[now], see = (l, v) => map.setLayoutProperty(l, 'visibility', v ? 'visible' : 'none')
-  see('hills', s.relief || T); see('tint', T); for (const l of ['water', 'streams']) see(l, s.water || T); map.setPaintProperty('water', 'fill-color', T ? '#2f6f9f' : LOOK().water); map.setPaintProperty('streams', 'line-color', T ? '#2f6f9f' : LOOK().stream); const z = home?.zoom ?? 6; map.setPaintProperty('streams', 'line-opacity', T ? .9 : ['interpolate', ['linear'], ['zoom'], z + .35, 0, z + 1.1, .75]); see('towns', s.towns); see('cnames', s.towns)
+  if (!map) return; const s = S.set, T = s.topo, G = streets(), [lo, hi] = LAND[now]; if (G && laid !== (dark() ? 'night' : 'day')) lay()
+  const on = G && !!laid; for (const l of ours()) see(l, on && (l !== 'st-tall' || three && !light()) && (l !== 'st-county' || s.towns)); map.setPaintProperty('hills', 'hillshade-exaggeration', on ? .5 : .85); document.body.classList.toggle('streets', on); credit(on)
+  see('hills', s.relief || T); see('tint', T); for (const l of ['water', 'wet', 'streams']) see(l, !on && (s.water || T)); for (const l of ['water', 'wet']) map.setPaintProperty(l, 'fill-color', T ? '#2f6f9f' : LOOK().water); map.setPaintProperty('streams', 'line-color', T ? '#2f6f9f' : LOOK().stream); const z = home?.zoom ?? 6; map.setPaintProperty('streams', 'line-opacity', T ? .9 : ['interpolate', ['linear'], ['zoom'], z + .35, 0, z + 1.1, .75]); see('towns', s.towns && !on); see('cnames', s.towns && !on)
   if (T) map.setPaintProperty('tint', 'color-relief-color', ['interpolate', ['linear'], ['elevation'], ...RAMP.flatMap(([t, c]) => [(lo + (hi - lo) * t) / 3.28084, c])])
   const c = T || s.contours, r = s.ridges, t = `topo://{z}-{x}-{y}/${c ? 1 : 0}${r ? 1 : 0}${hi - lo < 1000 ? 10 : hi - lo < 2500 ? 5 : 1}`; see('topo', c || r); if ((c || r) && t !== tiles) { tiles = t; map.getSource('topo').setTiles([t]) }
-  for (const l of ['area', 'units']) map.setPaintProperty(l, 'fill-opacity', pale ? .12 : T ? controls.drawing ? .3 : 0 : s.strength / 100); map.setPaintProperty('lines', 'line-width', ['interpolate', ['linear'], ['zoom'], 6, T ? 2.6 : 1.8, 10, T ? 4.4 : 3.6])
-  dress(); map.setPaintProperty('land', 'fill-color', pale ? LOOK().pale : LOOK().land); map.setPaintProperty('mask', 'fill-opacity', s.neighbors ? .72 : 1); if (three) map.setTerrain({ source: 'dem', exaggeration: s.height }); map.setPixelRatio(ratio()); controls.twoFingers = s.move === 'two'; controls.swipe = s.swipe === 'zoom' || s.move !== 'two' ? 'zoom' : 'move'; $('mTopo').setAttribute('aria-pressed', !!T)
+  full.area = full.seats = pale ? .12 : T ? controls.drawing ? .3 : 0 : s.strength / (on ? vivid ? 150 : 225 : 100); for (const l of ['units', 'pieces', 'blocks']) map.setPaintProperty(l, 'fill-opacity', full.area); for (const l of ['lines', 'dist']) map.setPaintProperty(l, 'line-width', ['interpolate', ['linear'], ['zoom'], 6, T ? 2.6 : 1.8, 10, T ? 4.4 : 3.6, 15, T ? 6 : 5])
+  dress(); const w = wear(); for (const l of ['land', 'land2']) map.setPaintProperty(l, 'fill-color', pale ? w.pale : w.land); full.mask = full.mask2 = on ? s.neighbors ? .35 : .68 : s.neighbors ? .72 : 1; veil(); if (three) map.setTerrain({ source: 'dem', exaggeration: s.height }); map.setPixelRatio(ratio()); controls.twoFingers = s.move === 'two'; controls.swipe = s.swipe === 'zoom' || s.move !== 'two' ? 'zoom' : 'move'; $('mTopo').setAttribute('aria-pressed', !!T)
 }
 // His look: background, borders, shading and labels
 let worn = ''
 function dress() {
-  const l = LOOK(); if (worn === l.id) return; const set = (k, p, v) => map.setPaintProperty(k, p, v); $('state').style.background = l.back; set('bg', 'background-color', l.back); set('mask', 'fill-color', l.back); set('lines', 'line-color', l.line)
+  const l = wear(); if (worn === l.id) return; const set = (k, p, v) => map.setPaintProperty(k, p, v); $('state').style.background = l.back; set('bg', 'background-color', l.back); for (const k of ['mask', 'mask2']) set(k, 'fill-color', l.veil ?? l.back); set('lines', 'line-color', l.line); set('dist', 'line-color', l.line); set('mesh', 'line-color', l.fine)
   set('fine', 'line-color', l.fine); set('fine', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 7.5, .12 * l.fineO, 10, .45 * l.fineO]); set('county', 'line-color', l.county); set('county', 'line-opacity', l.countyO); set('hills', 'hillshade-shadow-color', l.shadow); set('hills', 'hillshade-highlight-color', l.high); set('hills', 'hillshade-accent-color', l.accent)
-  map.setLayoutProperty('glow', 'visibility', l.glow ? 'visible' : 'none'); if (l.glow) { set('glow', 'line-color', l.glow[0]); set('glow', 'line-width', l.glow[1]); set('glow', 'line-blur', l.glow[2]); set('glow', 'line-opacity', l.glow[3]) }
+  for (const k of ['glow', 'dglow']) { see(k, l.glow); if (l.glow) { set(k, 'line-color', l.glow[0]); set(k, 'line-width', l.glow[1]); set(k, 'line-blur', l.glow[2]); full[k] = l.glow[3] } }
   for (const i of map.listImages()) if (i[1] === ':') map.removeImage(i)   // labels are drawn again in the new ink
   worn = l.id; for (const k of ['names', 'towns', 'cnames', 'pins']) { const s = map.getSource(k), d = given.get(k); if (s && d) s.setData(d) }
 }
@@ -173,7 +231,7 @@ async function around(st) {
   const un = (r, q) => { const o = []; let x = 0, y = 0; for (let i = 0; i < r.length; i += 2) o.push([(x += r[i]) / q, (y += r[i + 1]) / q]); return o }
   load(`data/water/${st}.json`).then(w => { if (near === st) set('water', { type: 'FeatureCollection', features: [...w.p.map(p => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: p.map(r => un(r, w.q)) } })), ...w.l.map(([n, r]) => ({ type: 'Feature', properties: { n }, geometry: { type: 'LineString', coordinates: un(r, w.q) } }))] }) }).catch(() => 0)
   load('data/towns.json').then(t => { if (near !== st) return; const z = Math.floor(home.zoom), xs = home.few.map(p => p.lng).filter(x => x < 0).sort((a, b) => a - b), edge = (xs.at(-1) - (xs.at(-1) - xs[0]) * .1) * 1e3; map.setFilter('towns', ['<=', ['get', 'l'], ['step', ['zoom'], 0, z + 1, 1, z + 2, 2, z + 3, 3, z + 4, 4]]); set('towns', { type: 'FeatureCollection', features: t[st].map(([n, x, y, l], k) => x > edge ? point('u:' + n, x / 1e3, y / 1e3, { l, k, e: 1 }) : point('t:' + n, x / 1e3, y / 1e3, { l, k })) }) }).catch(() => 0)
-  counties ??= await load('data/counties.json'); if (near !== st) return; const f = Object.keys(FIPS).find(k => FIPS[k] === st); set('cnames', { type: 'FeatureCollection', features: counties.objects.counties.geometries.filter(g => String(g.id).padStart(5, '0').startsWith(f)).map(g => { const at = spot(feature(counties, g).geometry); return at && point('c:' + g.properties.name, ...at) }).filter(Boolean) })
+  counties ??= await load('data/counties.json'); if (near !== st) return; const f = Object.keys(FIPS).find(k => FIPS[k] === st); set('cnames', { type: 'FeatureCollection', features: counties.objects.counties.geometries.filter(g => String(g.id).padStart(5, '0').startsWith(f)).map(g => { const at = spot(feature(counties, g).geometry); return at && point('c:' + g.properties.name, ...at, { n: g.properties.name }) }).filter(Boolean) })
 }
 // How high is the land under the pointer?
 let last = 0
@@ -181,9 +239,15 @@ async function here(p) {
   const me = ++last, z = Math.max(5, Math.min(now === 'VA' ? 10 : 11, Math.floor(map.getZoom()))), { lng, lat } = map.unproject([p.x, p.y]), n = 2 ** z, x = (lng + 180) / 360 * n, y = (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n
   await new Promise(r => setTimeout(r, 60)); if (me !== last) return; const h = await ask({ url: where(`${z}-${Math.floor(x)}-${Math.floor(y)}`), at: [Math.floor(x % 1 * 512), Math.floor(y % 1 * 512)] }).catch(() => null); if (me === last && h >= 5700 && now === 'VA') dispatchEvent(new Event('peak')); if (me === last) $('alt').textContent = h === null ? '' : `${Math.max(0, Math.round(h)).toLocaleString('en-US')} ft here \u00B7 `
 }
-export const topo = () => { S.set.topo = S.set.topo ? 0 : 1; keep(); look() }
+export const topo = () => backdrop(S.set.topo ? 'relief' : 'topo')
+export const backdrop = k => { S.set.topo = k === 'topo' ? 1 : 0; S.set.streets = k === 'streets' ? 1 : 0; keep(); look() }
+const credit = on => { const c = $('credit').lastElementChild, t = on ? `${street.CREDIT} \u00B7 Terrain: Mapterhorn, USGS` : 'Terrain: Mapterhorn, USGS'; if (c.dataset.on !== String(on)) { c.innerHTML = t; c.dataset.on = on } }
 let pale = false; export const faint = v => { if (pale !== v) { pale = v; if (map) look() } }
-export const picture = () => new Promise(r => { map.once('render', () => map.getCanvas().toBlob(r, 'image/png')); map.triggerRepaint() })
+export const picture = async () => { const b = await new Promise(r => { map.once('render', () => map.getCanvas().toBlob(r, 'image/png')); map.triggerRepaint() }); return streets() && laid ? sign(b) : b }
+async function sign(b) {   // a saved picture with streets in it has to say where they came from
+  const i = await createImageBitmap(b), c = new OffscreenCanvas(i.width, i.height), x = c.getContext('2d'), k = i.width / map.getCanvas().clientWidth, t = '\u00A9 OpenStreetMap contributors, OpenFreeMap, OpenMapTiles'; x.drawImage(i, 0, 0); x.font = `${11 * k}px Cabin, sans-serif`; const w = x.measureText(t).width + 12 * k
+  x.fillStyle = dark() ? '#0b0f1ac0' : '#ffffffc0'; x.fillRect(i.width - w, i.height - 18 * k, w, 18 * k); x.fillStyle = dark() ? '#cdd5ec' : '#3c3b38'; x.textBaseline = 'middle'; x.fillText(t, i.width - w + 6 * k, i.height - 9 * k); return c.convertToBlob({ type: 'image/png' })
+}
 export async function sharp() {   // the same picture with more detail, for one that will be enlarged
   const was = map.getPixelRatio(), k = Math.min(3, Math.max(was, 2.4)); if (k - was < .3) return picture()
   try { map.setPixelRatio(k); await new Promise(r => { const t = setTimeout(r, 6000); map.once('idle', () => { clearTimeout(t); r() }) }); return await picture() } finally { map.setPixelRatio(was) }
@@ -193,15 +257,15 @@ export const height = ([x, y]) => map.queryTerrainElevation?.([x, y])
 // ---- the flight over Virginia ----
 const STOPS = [['The Eastern Shore', 37.27, -75.98, 9.4, 250], ['Hampton Roads', 36.95, -76.33, 9.6, 300], ['Richmond, on the Fall Line', 37.54, -77.44, 9.7, 285], ['Charlottesville, facing the Blue Ridge', 38.03, -78.48, 10.3, 290], ['Rockfish Gap, over the Blue Ridge', 38.03, -78.86, 11, 330], ['The Shenandoah Valley', 38.45, -78.87, 9.9, 215], ['Roanoke', 37.27, -79.94, 10.4, 235], ['Mount Rogers, Virginia\u2019s highest point, 5,729 feet', 36.66, -81.54, 11, 250], ['Cumberland Gap', 36.6, -83.68, 11, 290]]
 let flight = 0
-export function stopFlight() { if (flight) { flight = 0; map.stop(); $('says').style.opacity = 0 } }
+export function stopFlight() { if (flight) { flight = 0; glide(); map.stop(); $('says').style.opacity = 0 } }
+export const flying = () => flight > 0
 export async function fly(say) {
   dispatchEvent(new Event('flown'))
-  const me = flight = Date.now(), was = three; if (!three) { three = true; $('m3d').setAttribute('aria-pressed', true); $('tilt').hidden = false; map.setTerrain({ source: 'dem', exaggeration: S.set.height }) }
+  const me = flight = Date.now(), was = three; glide(); if (!three) { three = true; $('m3d').setAttribute('aria-pressed', true); $('tilt').hidden = false; map.setTerrain({ source: 'dem', exaggeration: S.set.height }) }
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches
   for (const [name, y, x, z, bearing] of STOPS) { if (flight !== me) return; say(name, true); const o = { center: [x, y], zoom: z, bearing, pitch: 66 }; calm ? map.jumpTo(o) : map.easeTo({ ...o, duration: 7000, easing: t => t * t * (3 - 2 * t) }); await new Promise(r => setTimeout(r, calm ? 3500 : 7600)) }
-  if (flight === me) { flight = 0; was ? goHome(3000) : solid(false); say('') ; $('says').style.opacity = 0 }
+  if (flight === me) { flight = 0; glide(); was ? goHome(3000) : solid(false); say('') ; $('says').style.opacity = 0 }
 }
 new MutationObserver(() => { if (home && !flight && map && Math.abs(map.getZoom() - home.zoom) < .05) goHome(400) }).observe($('note'), { attributeFilter: ['hidden'] })   // slide over when a panel opens or closes
-$('mTopo').onclick = topo
 addEventListener('keydown', stopFlight); $('map').addEventListener('pointerdown', stopFlight)
 export { feature, mesh, merge }

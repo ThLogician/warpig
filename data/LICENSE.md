@@ -8,12 +8,17 @@ What was changed: shapes, people, votes from 2008 to 2021, borders and neighbors
 
 Dave's credits these sources: the 2020 Census, the Voting and Election Science Team (VEST), Redistricting Data Hub, Steve Gerontakis with John Mifflin (2008), and Ryne Rohla/Decision Desk HQ (2012).
 
+## `blocks/`, `shapes/` and `cuts/`
+
+These hold the 2020 Census's 8,126,956 blocks, and precincts put back together from them. The block shapes, counts and place names come from the US Census Bureau (TIGER/Line 2020, the P.L. 94-171 redistricting file and the Block Assignment Files). The blocks are grouped into the precincts in `units/`, and where a state counts people in prison at home, each block's people are fitted to that precinct's adjusted total. Because of that, **these files carry the same license as `units/`, CC BY-SA 4.0.** Shapes are simplified by about two meters. `cuts/` repeats just the precincts each real map splits, so those maps open quickly.
+
 ## Everything else
 
 | File | Source |
 | --- | --- |
 | `house.json` | MIT Election Data and Science Lab, U.S. House 1976–2022, and 2024 precinct returns |
 | `lines/` | Jeffrey B. Lewis, Brandon DeVine, Lincoln Pitcher and Kenneth C. Martis, *Digital Boundary Definitions of United States Congressional Districts, 1789–2012*, and updates. https://cdmaps.polisci.ucla.edu |
+| `official/` | US Census Bureau, Block Equivalency Files for the 118th, 119th and 120th Congresses and for state legislatures |
 | `states.json`, `counties.json`, `seats.json`, `towns.json` | US Census Bureau |
 | `water/` | US Census Bureau, and Natural Earth for rivers outside Virginia |
 | `relief.webp`, `terrain/` | Mapterhorn, from US Geological Survey and other open terrain. https://mapterhorn.com/attribution |

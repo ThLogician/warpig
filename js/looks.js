@@ -27,6 +27,13 @@ const LIST = [
     hues: ['#2f5fb3', '#c4314b', '#f1ebe0', '#e2ab45', '#7fa6d9', '#8e2a3e', '#c9d6ea', '#5f8f63', '#e7a0ab', '#31457f', '#d8c08a', '#9cb8dc'], more: k => ['#2f5fb3', '#c4314b', '#f1ebe0', '#e2ab45', '#7fa6d9', '#8e2a3e', '#c9d6ea', '#5f8f63', '#e7a0ab', '#31457f', '#d8c08a', '#9cb8dc'][k * 5 % 12],
     mark(x, p, r) { const s = Math.max(r, 13); x.lineWidth = 1.4; x.strokeStyle = '#8e2a3e'; for (let i = 0; i < 4; i++) { x.save(); x.translate(p.x, p.y); x.rotate(i * Math.PI / 2); x.beginPath(); x.moveTo(0, -s * .22); x.bezierCurveTo(-s * .75, -s * .4, -s * .5, -s * 1.15, 0, -s * .95); x.bezierCurveTo(s * .5, -s * 1.15, s * .75, -s * .4, 0, -s * .22); x.fillStyle = 'rgba(255,250,244,.5)'; x.fill(); x.stroke(); x.restore() } x.fillStyle = '#d8c05a'; x.beginPath(); x.arc(p.x, p.y, s * .16, 0, 7); x.fill() } },
 ]
+// Red through white to blue for precincts. Both sides use the same lightness and strength, step for step, so neither looks louder.
+const TONES = Array.from({ length: 201 }, (_, i) => {
+  const m = i - 100, t = Math.min(1, Math.abs(m) / 78), l = .955 - .575 * t ** .86, c = .168 * Math.min(1, t * 2.1) ** .85 * (1 - .18 * t), h = (m > 0 ? 262 : 24) * Math.PI / 180, a = c * Math.cos(h), b = c * Math.sin(h)
+  const L = (l + .3963377774 * a + .2158037573 * b) ** 3, M = (l - .1055613458 * a - .0638541728 * b) ** 3, S_ = (l - .0894841775 * a - 1.291485548 * b) ** 3, rgb = [4.0767416621 * L - 3.3077115913 * M + .2309699292 * S_, -1.2684380046 * L + 2.6097574011 * M - .3413193965 * S_, -.0041960863 * L - .7034186147 * M + 1.707614701 * S_]
+  return '#' + rgb.map(v => Math.round(255 * Math.max(0, Math.min(1, v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055))).toString(16).padStart(2, '0')).join('')
+})
+export const leanTone = m => TONES[Math.round(Math.max(-100, Math.min(100, m))) + 100]
 export const LOOKS = LIST.map(l => { const o = { ...BASE, ...l }; o.art = () => `<svg viewBox="0 0 160 92" class="art" aria-hidden="true"><rect width="160" height="92" fill="${o.back}"/>${o.glow ? `<path d="M22 70L52 30l34-10 50 24-8 28-46 8z" fill="none" stroke="${o.glow[0]}" stroke-width="7" stroke-opacity=".35" stroke-linejoin="round"/>` : ''}<g stroke="${o.line}" stroke-width="2.200" stroke-linejoin="round"><path d="M22 70L52 30l12 16-6 30z" fill="${o.hues[0]}"/><path d="M52 30l34-10 6 22-28 4z" fill="${o.hues[1]}"/><path d="M86 20l50 24-24 10-20-12z" fill="${o.hues[2]}"/><path d="M64 46l28-4 20 12-12 24-42-2z" fill="${o.hues[3]}"/><path d="M136 44l-8 28-28 6 12-24z" fill="${o.hues[4]}"/></g></svg>`; return o })
 export const open = l => l.have() >= l.want
 export const LOOK = () => LOOKS.find(l => l.id === S.set.look && open(l)) ?? LOOKS[0]

@@ -47,7 +47,7 @@ export function dots(on) {
   const { L } = dr, u = L.u, per = [100, 200, 500, 1000].find(n => L.total / n < 1e5) ?? 2000, out = [], spare = [0, 0, 0, 0, 0]
   const inside = (p, x, y) => { let h = false; for (const q of p) for (const r of q) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > y !== r[j][1] > y && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) h = !h; return h }
   for (let i = 0; i < L.n; i++) {
-    const s = L.shapes[i]; if (!s.length) continue; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of s) for (const [x, y] of p[0]) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y }
+    const s = L.shape(i); if (!s.length) continue; const [x0, y0, x1, y1] = L.box(i)
     const g = [u.pop[1][i], u.pop[2][i], u.pop[3][i], u.pop[4][i], u.pop[5][i] + u.pop[6][i]], sum = g.reduce((a, b) => a + b, 0) || 1, k = u.pop[0][i] / sum / per   // people who marked two groups count in both, so scale back to the real total
     for (let j = 0; j < 5; j++) { spare[j] += g[j] * k; let n = Math.floor(spare[j]); spare[j] -= n; while (n-- > 0) { let x, y, t = 0; do { x = x0 + Math.random() * (x1 - x0); y = y0 + Math.random() * (y1 - y0) } while (!inside(s, x, y) && ++t < 60); if (t < 60) out.push({ type: 'Feature', properties: { g: j + 1 }, geometry: { type: 'Point', coordinates: [+x.toFixed(5), +y.toFixed(5)] } }) } }
   }
@@ -58,8 +58,8 @@ export function dots(on) {
 // ---- earlier versions ----
 export async function past() {
   const { M, P, L } = dr, l = (await versions.all(M.id).catch(() => [])).filter(v => v.n === M.n), day = t => new Date(t).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
-  const far = v => { const a = unrle(v.a); let n = 0; for (let i = 0; i < L.n; i++) n += a[i] !== P.d[i]; return n }
+  const same = (r, o, k) => { const x = r ? unrle(r) : null; return o ? o.d.every((v, b) => v === (x ? x[b] : k)) : !x }, far = v => { const a = unrle(v.a); let n = 0; for (let i = 0; i < L.n; i++) n += P.mark[i] || v.b?.[i] ? !same(v.b?.[i], P.split.get(i), a[i]) : a[i] !== P.d[i]; return n }
   const d = dialog(`<h2>Earlier versions</h2>${l.length ? l.map((v, i) => { const n = far(v); return `<button data-v="${i}" ${n ? '' : 'disabled'} style="display:flex;width:100%;justify-content:space-between;gap:16px;align-items:center;margin:4px 0"><span>${day(v.t)}</span><span class="dim">${n ? `${num(n)} ${n === 1 ? 'precinct differs' : 'precincts differ'}` : 'same as now'}</span></button>` }).join('') : '<p>Nothing yet. WarPig keeps one copy for each day you work on a map.</p>'}<p class="dim">Choosing one opens it as a new map. This map stays as it is.</p><div class="row">${close}</div>`)
-  d.querySelectorAll('[data-v]').forEach(b => { b.onclick = async () => { const v = l[+b.dataset.v]; d.close(); await startDraw({ keep: true, map: { ...JSON.parse(JSON.stringify(M)), id: Math.random().toString(36).slice(2, 9), name: `${M.name}, ${new Date(v.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`.slice(0, 60), a: v.a, names: v.names ?? {}, created: Date.now(), updated: Date.now() } }); say('Opened as a new map') } })
+  d.querySelectorAll('[data-v]').forEach(b => { b.onclick = async () => { const v = l[+b.dataset.v]; d.close(); await startDraw({ keep: true, map: { ...JSON.parse(JSON.stringify(M)), id: Math.random().toString(36).slice(2, 9), name: `${M.name}, ${new Date(v.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`.slice(0, 60), a: v.a, b: v.b, names: v.names ?? {}, created: Date.now(), updated: Date.now() } }); say('Opened as a new map') } })
 }
 

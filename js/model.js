@@ -12,7 +12,7 @@ const KEY = 'warpig', saved = (() => { try { return JSON.parse(localStorage[KEY]
 export const S = {
   year: 2024, st: null, level: 'us', src: 'past', cmp: null, edit: null, edits: {}, pick: 'D', undo: [], draw: null,
   margins: { safe: 15, likely: 5, lean: 1 }, dates: [], ...saved,
-  set: { national: 'totals', seats: 'state', flips: 0, pie: 'margins', date: 0, relief: 1, topo: 0, contours: 0, ridges: 0, water: 1, towns: 1, strength: 78, height: 3, neighbors: 0, quality: 'auto', move: 'two', swipe: 'move', asked: 0, met: 0, look: '', ...saved.set },
+  set: { national: 'totals', seats: 'state', flips: 0, pie: 'margins', date: 0, relief: 1, topo: 0, streets: 0, contours: 0, ridges: 0, water: 1, towns: 1, strength: 78, height: 3, neighbors: 0, quality: 'auto', move: 'two', swipe: 'move', asked: 0, met: 0, look: '', ...saved.set },
 }
 S.edits ??= {}; S.dates ??= []; if (!YEARS.includes(S.year)) S.year = 2024
 S.st = null; S.edit = null; S.draw = null; S.undo = []
@@ -42,6 +42,8 @@ export function hide(x) { if (typeof x?.t !== 'string' || typeof x.w !== 'string
 // ---- files, fetched once ----
 const got = new Map()
 export const load = path => { if (!got.has(path)) got.set(path, fetch(path).then(r => { if (!r.ok) throw Error(path); return r.json() }).catch(e => { got.delete(path); throw e })); return got.get(path) }
+// A state's precinct shapes, opened off to the side so the page never stalls
+export const shapes = async st => (await import('./ask.js')).ask({ do: 'base', st })
 let H
 export const ready = load('data/house.json').then(j => { H = j })
 
@@ -99,8 +101,9 @@ export function back() { const s = S.undo.pop(); if (!s) return; for (const k in
 const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi
 export function tidy(m) {   // a map from a file: keep what makes sense, or nothing
   if (!m || !STATES[m.st] || !['congress', 'upper', 'lower', 'other'].includes(m.level) || !whole(m.n, 2, 250) || !Array.isArray(m.a) || m.a.length % 2 || !m.a.every((v, i) => whole(v, i % 2 ? 0 : 1, i % 2 ? m.n : 1e6))) return null
+  const run = (a, lo) => Array.isArray(a) && a.length > 1 && a.length % 2 === 0 && a.every((v, i) => whole(v, i % 2 ? lo : 1, i % 2 ? m.n : 1e6)), seats = Array.isArray(m.seats) && m.seats.length === m.n && m.seats.every(v => whole(v, 1, 20)), cuts = Object.entries(m.b && typeof m.b === 'object' ? m.b : {}).filter(([u, a]) => whole(+u, 0, 1e5) && run(a, 0)).slice(0, 3e4)
   const each = (o, f) => Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => whole(+k, 1, m.n) && f(v))), id = /^[\w-]{1,40}$/.test(m.id) ? m.id : Math.random().toString(36).slice(2, 9), when = v => whole(v, 1, 9e15) ? v : Date.now()
-  return { id, name: String(m.name ?? 'My map').slice(0, 60), st: m.st, level: m.level, n: m.n, a: m.a, names: each(m.names, v => typeof v === 'string' && v.length < 40), colors: each(m.colors, v => /^#[0-9a-f]{6}$/i.test(v)), locked: (Array.isArray(m.locked) ? m.locked : []).filter(k => whole(k, 1, m.n)), lock: !!m.lock, vote: typeof m.vote === 'string' ? m.vote : undefined, shift: Number.isFinite(m.shift) ? m.shift : 0, pins: (Array.isArray(m.pins) ? m.pins : []).filter(q => typeof q?.t === 'string' && Math.abs(q.x) <= 180 && Math.abs(q.y) <= 90).slice(0, 200).map(q => ({ t: q.t.slice(0, 40), x: +q.x, y: +q.y })), created: when(m.created), updated: when(m.updated), ...(/^([A-Z]{2}|od|dt|th|hr)\.[a-z]{2,10}$/.test(m.ch) ? { ch: m.ch } : {}), ...(whole(m.medal, 1, 4) ? { medal: m.medal } : {}), ...(Number.isFinite(m.rank) ? { rank: m.rank } : {}) }
+  return { id, name: String(m.name ?? 'My map').slice(0, 60), st: m.st, level: m.level, n: m.n, a: m.a, ...(cuts.length ? { b: Object.fromEntries(cuts) } : {}), ...(seats ? { seats: m.seats } : {}), names: each(m.names, v => typeof v === 'string' && v.length < 40), colors: each(m.colors, v => /^#[0-9a-f]{6}$/i.test(v)), locked: (Array.isArray(m.locked) ? m.locked : []).filter(k => whole(k, 1, m.n)), lock: !!m.lock, vote: typeof m.vote === 'string' ? m.vote : undefined, shift: Number.isFinite(m.shift) ? m.shift : 0, pins: (Array.isArray(m.pins) ? m.pins : []).filter(q => typeof q?.t === 'string' && Math.abs(q.x) <= 180 && Math.abs(q.y) <= 90).slice(0, 200).map(q => ({ t: q.t.slice(0, 40), x: +q.x, y: +q.y })), created: when(m.created), updated: when(m.updated), ...(/^([A-Z]{2}|od|dt|th|hr)\.[a-z]{2,10}$/.test(m.ch) ? { ch: m.ch } : {}), ...(whole(m.medal, 1, 4) ? { medal: m.medal } : {}), ...(Number.isFinite(m.rank) ? { rank: m.rank } : {}) }
 }
 export const tidyEdits = o => Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => /^[A-Z]{2}-(\d{1,2}|AL)$/.test(k) && (v === 'off' || Number.isFinite(v) && Math.abs(v) <= 100)))
 const db = new Promise((ok, no) => { const q = indexedDB.open('warpig', 2); q.onupgradeneeded = () => { const d = q.result, have = d.objectStoreNames; if (!have.contains('maps')) d.createObjectStore('maps', { keyPath: 'id' }); if (!have.contains('past')) d.createObjectStore('past', { keyPath: 'k' }) }; q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) })
@@ -108,4 +111,4 @@ const run = async (mode, f, box = 'maps') => { const s = (await db).transaction(
 export const maps = { all: async () => (await run('readonly', s => s.getAll())).sort((a, b) => b.updated - a.updated), put: m => run('readwrite', s => s.put(m)), del: async k => { await run('readwrite', s => s.delete(k)); await run('readwrite', s => s.delete(span(k)), 'past') } }
 const span = id => IDBKeyRange.bound(id + '|', id + '|\uffff')
 // one dated copy for each day he works on a map, for the last 30 of them
-export const versions = { put: async m => { const t = Date.now(), k = `${m.id}|${new Date(t).toLocaleDateString('en-CA')}`; await run('readwrite', s => s.put({ k, t, a: m.a, n: m.n, names: m.names }), 'past'); const l = await versions.all(m.id); for (const x of l.slice(30)) await run('readwrite', s => s.delete(x.k), 'past') }, all: async id => (await run('readonly', s => s.getAll(span(id)), 'past')).sort((a, b) => b.t - a.t) }
+export const versions = { put: async m => { const t = Date.now(), k = `${m.id}|${new Date(t).toLocaleDateString('en-CA')}`; await run('readwrite', s => s.put({ k, t, a: m.a, b: m.b, n: m.n, names: m.names }), 'past'); const l = await versions.all(m.id); for (const x of l.slice(30)) await run('readwrite', s => s.delete(x.k), 'past') }, all: async id => (await run('readonly', s => s.getAll(span(id)), 'past')).sort((a, b) => b.t - a.t) }

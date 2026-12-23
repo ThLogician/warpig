@@ -2,24 +2,27 @@
 
 For Donny
 
-House elections on real terrain, and district drawing for all 50 states. It runs in a browser, installs like an app, and works without internet.
+House elections on real terrain, and district drawing for all 50 states. It runs in a browser and installs like an app. Virginia is always ready without internet, and anywhere else is kept after the first look.
 
 **Open it:** https://thlogician.github.io/warpig/
 
 ## What it does
 
-- **Explore.** Every US House election from 1976 to 2024, by state and by district, with margins, a seat chart, comparisons between years, and "what if" editing.
-- **See the land.** Shaded relief everywhere. A topographic map with elevation colors, contour lines, ridgelines and rivers. Tilt any state into 3D, or fly over Virginia.
-- **Draw.** Paint congressional, state senate, state house or any other districts by precinct, city or county. Start from today's map, a blank one, or the lines used in any election since 1976.
+- **Explore.** Every US House election from 1976 to 2024, by state and by district, with margins, a seat chart, comparisons between years, and "what if" editing. Up close, today's lines are exact to the census block. One tap shades every precinct by how it voted.
+- **See the land.** Shaded relief everywhere. A topographic map with elevation colors, contour lines, ridgelines and rivers. A street map, day or night, with parks, places and buildings. Tilt any state into 3D, or fly over Virginia.
+- **Draw.** Paint congressional, state senate, state house or any other districts by county, city, precinct or census block. All 8,126,956 blocks of the 2020 Census are here, so a precinct can be split, and real maps open exactly as the law draws them. Start from today's map, a blank one, or the lines used in any election since 1976.
+- **Check the rules.** What each of the 50 states asks of its districts, for Congress and both chambers, with links to the law. See how today's map does, or keep the checker open while you draw. It's a guide, not legal advice.
 - **Measure.** People, votes, compactness, split counties, PVI, highest and lowest points, and the five ratings Dave's Redistricting publishes, worked out with its formulas.
 - **Play.** Twelve challenges for every state and 24 more in four packs, with medals, records, achievements, a new challenge every day, and map styles to unlock. A computer found a winning map for every goal first, so none is impossible.
-- **And more.** Virginia's maps since 1789, a rules checker, a simulated election night, and what-if voting systems.
+- **And more.** Virginia's maps since 1789, a simulated election night, and what-if voting systems.
 
 Two fingers move the map and one finger paints. The hand and brush buttons work too, and can be the only way if you prefer.
 
 ## Your maps stay with you
 
-There is no account, no tracking and no server. Maps are saved in your own browser. "Save Everything to a File" makes a backup, and Precinct Assignment files open here and in Dave's Redistricting.
+There is no account and no tracking, and your maps never leave your own browser unless you share them. "Save Everything to a File" makes a backup. Precinct and block assignment files open here and in Dave's Redistricting, split precincts included.
+
+Two parts of the background come from other sites as you look around: streets from OpenFreeMap, only while Streets is on, and terrain outside Virginia from Mapterhorn.
 
 ## Run it yourself
 
@@ -36,9 +39,14 @@ WarPig isn't affiliated with any of these projects.
 | Scoring formulas (`js/scores.js`) | [dra-analytics](https://github.com/dra2020/dra-analytics) | MIT |
 | House results | MIT Election Data and Science Lab | Open data |
 | Past district lines | Jeffrey B. Lewis, Brandon DeVine, Lincoln Pitcher and Kenneth C. Martis, [UCLA](https://cdmaps.polisci.ucla.edu) | Free to use with credit |
-| 2020 Census, new 2026 lines, legislature lines, city limits, rivers and lakes, state and county shapes | US Census Bureau | Public domain |
+| Census blocks, and the precincts built from them (`data/blocks`, `data/shapes`, `data/cuts`) | US Census Bureau, grouped into Dave's precincts and fitted to its totals | CC BY-SA 4.0, like the precincts |
+| Today's lines, block by block (`data/official`) | US Census Bureau block equivalency files | Public domain |
+| 2020 Census, city limits, rivers and lakes, state and county shapes | US Census Bureau | Public domain |
+| Streets | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [OpenMapTiles](https://openmaptiles.org) and [OpenFreeMap](https://openfreemap.org) | [ODbL](https://opendatacommons.org/licenses/odbl/) for the data, CC BY 4.0 for the tile design |
+| Place marks on the street map | [Maki](https://labs.mapbox.com/maki-icons/) | CC0 |
+| What each state's law asks | [National Conference of State Legislatures](https://www.ncsl.org/elections-and-campaigns/2020-redistricting-criteria), [Loyola Law School](https://redistricting.lls.edu) and the laws themselves, checked December 2026 | Facts, in our own words |
 | Rivers outside Virginia | [Natural Earth](https://www.naturalearthdata.com) | Public domain |
 | Terrain | [Mapterhorn](https://mapterhorn.com/attribution), mostly US Geological Survey | See link |
 | Map engine | [MapLibre GL JS](https://maplibre.org) | BSD-3 |
 | Projection and shapes (`lib/geo.js`) | d3-geo and topojson-client | ISC |
-| Type | Cabin, and a trimmed Bree Serif renamed WarPig Head | SIL Open Font License |
+| Type | Cabin, Roboto on the street map, and a trimmed Bree Serif renamed WarPig Head | SIL Open Font License |
