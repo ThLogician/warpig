@@ -12,7 +12,8 @@ House elections on real terrain, and district drawing for all 50 states. It runs
 - **See the land.** Shaded relief everywhere. A topographic map with elevation colors, contour lines, ridgelines and rivers. Tilt any state into 3D, or fly over Virginia.
 - **Draw.** Paint congressional, state senate, state house or any other districts by precinct, city or county. Start from today's map, a blank one, or the lines used in any election since 1976.
 - **Measure.** People, votes, compactness, split counties, PVI, highest and lowest points, and the five ratings Dave's Redistricting publishes, worked out with its formulas.
-- **Play.** Virginia's maps since 1789, eleven challenges, a rules checker, a simulated election night, and what-if voting systems.
+- **Play.** Twelve challenges for every state and 24 more in four packs, with medals, records, achievements, a new challenge every day, and map styles to unlock. A computer found a winning map for every goal first, so none is impossible.
+- **And more.** Virginia's maps since 1789, a rules checker, a simulated election night, and what-if voting systems.
 
 Two fingers move the map and one finger paints. The hand and brush buttons work too, and can be the only way if you prefer.
 

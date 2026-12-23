@@ -1,12 +1,14 @@
 // The screen itself: top bar, slider, hover box, opening and closing states, editing results.
-import { S, STATES, YEARS, SHADE, ready, races, seats, fill, lead, tipping, shift, put, back, keep, dateText, dayOf, congress, id, maps, tidy, tidyEdits } from './model.js'
+import { S, STATES, YEARS, SHADE, ready, races, seats, fill, lead, tipping, shift, put, back, keep, dateText, dayOf, congress, id, maps, tidy, tidyEdits, play, joinPlay, hide } from './model.js'
 import { $, esc, num, menuButton, menuOpen, shut, dialog, save, say, note, open } from './ui.js'
 import * as side from './side.js'
 import * as us from './national.js'
+import { put as dress } from './looks.js'
 let sm, draw, extra                                              // big parts load only when they're needed
 const mapPart = async () => { sm ??= await import('./statemap.js'); await sm.setup(); return sm }
 export const drawPart = async () => { draw ??= await import('./draw.js'); return draw }
 const extras = async () => { extra ??= await import('./extras.js'); return extra }
+const game = () => import('./play.js')
 
 // ---- the hover box ----
 const H = $('hover'); let now = null, keys = {}
@@ -75,7 +77,7 @@ export async function go(st) {
   if (st) { shownLines = ''; await mapPart().catch(e => stay(/webgl/i.test(e.message) ? '' : e.message)); hooks(); sm.look() } else if (sm) { sm.stopFlight(); sm.set('extra'); sm.set('other'); if (sm.is3d()) sm.solid(false) }
   // one step of history while a state is open, so the Back button or a back swipe closes it instead of leaving
   if (st && !from && !history.state?.in) { history.replaceState(null, '', home()); history.pushState({ in: 1 }, '', '#' + st) } else if (st) history.replaceState(history.state, '', '#' + st); else if (history.state?.in) { closing = true; history.back() } else history.replaceState(null, '', home())
-  await paint()
+  try { await paint() } catch (e) { if (!st || e instanceof Told) throw e; await stay(/fetch|network|json/i.test(e.message) ? `${STATES[st]} isn\u2019t on this computer yet, and it needs the internet the first time.` : e.message) }
 }
 function under(p) {   // which district is at this point: answered from the lines themselves, so it works in 3D too
   const f = sm.map.queryRenderedFeatures([p.x, p.y], { layers: ['area'] })[0]; return f ? f.properties.d : null
@@ -114,7 +116,7 @@ const year = y => { S.year = Math.max(1976, Math.min(2024, y)); if (S.cmp && S.c
 $('bLogo').onclick = () => about()
 let closing = false
 addEventListener('popstate', async () => {
-  if (closing) { closing = false; return } if (history.state?.in || location.hash.length > 1) return        // a new link: hashchange opens it
+  if (closing) { closing = false; return } if (!$('play').hidden) { (await game()).shutScreen(); if (S.st) history.pushState({ in: 1 }, '', S.draw ? '#d=' + S.draw.id : '#' + S.st); return } if (history.state?.in || location.hash.length > 1) return        // a new link: hashchange opens it
   if (S.draw) { await leaveDraw(false, true); history.pushState({ in: 1 }, '', '#' + S.st) } else if (S.st) go(null)
 })
 menuButton($('bLevel'), () => [{ t: 'United States', on: !S.st, go: () => go(null) }, { t: 'Virginia', on: S.st === 'VA', go: () => go('VA') }, ...Object.entries(STATES).filter(([k]) => k !== 'VA').map(([k, n], i) => ({ t: n, cut: !i, on: S.st === k, go: () => go(k) }))], () => S.draw || go(S.st ? null : 'VA'))
@@ -137,7 +139,7 @@ menuButton($('bCompare'), () => S.draw ? draw.compareMenu() : [{ html: 'Color ea
 menuButton($('bCopy'), () => S.draw ? [{ t: 'Save and Close', go: () => leaveDraw(true) }, { t: 'New Drawing\u2026', go: () => startDraw({ ask: true }) }] : [...(S.edit ? [{ t: 'Done Editing', go: () => { S.edit = null; paint() } }] : []), { t: 'Edit by margin', on: S.edit === 'margin', go: () => startEdit('margin') }, { t: 'Edit by voteshare', on: S.edit === 'share', go: () => startEdit('share') }, { t: 'Draw districts', cut: true, go: () => startDraw() }, ...(Object.keys(S.edits).length ? [{ t: 'Share My Results Map', cut: true, go: async () => { const u = `${location.origin}${location.pathname}#r=${S.year}.${btoa(JSON.stringify(S.edits)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')}`; copy(u) } }, { t: 'Clear My Results Map', go: () => { S.edits = {}; S.undo = []; S.src = 'past'; S.edit = null; paint() } }] : [])])
 menuButton($('bMaps'), () => [{ t: 'My Drawings\u2026', go: library }, { t: 'Save Everything to a File', go: backup }, { t: 'Open a File\u2026', go: () => $('file').click() }])
 $('bMaps').innerHTML = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20"/></svg>'
-menuButton($('bExplore'), () => [['Fly Over Virginia', fly], ['Virginia Through Time', 'tour'], ['Challenges', 'challenges'], ['Rules Checker', 'rules'], ['Election Night', 'night'], ['Class Report', 'report'], ['What-If Systems', 'whatif']].map(([t, f]) => ({ t, go: async () => typeof f === 'string' ? (await extras())[f]() : f() })))
+menuButton($('bExplore'), () => [['Fly Over Virginia', fly], ['Virginia Through Time', 'tour'], ['Challenges', async () => (await game()).open()], ['Rules Checker', 'rules'], ['Election Night', 'night'], ['Class Report', 'report'], ['What-If Systems', 'whatif']].map(([t, f]) => ({ t, go: async () => typeof f === 'string' ? (await extras())[f]() : f() })))
 export const copy = async (t, why = 'The whole map is inside the link. Nothing was uploaded.') => { try { await navigator.clipboard.writeText(t); dialog(`<h2>Link copied</h2><p>${why}</p><div class="row"><button data-x>OK</button></div>`) } catch { dialog(`<h2>Copy this link</h2><label>Link<input readonly value="${esc(t)}"></label><div class="row"><button data-x>OK</button></div>`) } }
 $('party').onclick = e => { const p = e.target.closest('[data-p]')?.dataset.p; if (p && S.edit) { S.pick = S.pick === p ? null : p; paint() } }
 
@@ -152,6 +154,7 @@ $('mClose').onclick = () => S.draw ? leaveDraw() : go(null); $('mIn').onclick = 
 const typing = e => /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range' || e.target.isContentEditable
 addEventListener('keydown', e => {
   keys.shift = e.shiftKey; keys.alt = e.altKey; if (typing(e) || $('dlg').open) return
+  if (!$('play').hidden) { if (e.key === 'Escape') game().then(p => p.shutScreen()); return }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (S.draw) e.shiftKey ? draw.redo() : draw.undo(); else if (S.edit) { back(); paint() } return }
   if (e.ctrlKey || e.metaKey || e.altKey) return
   if (S.draw && draw.key(e)) return
@@ -168,21 +171,22 @@ addEventListener('keyup', e => { keys.shift = e.shiftKey; keys.alt = e.altKey })
 // ---- saved drawings, files and links ----
 async function library() {
   let list; try { list = await maps.all() } catch { return dialog('<h2>My Drawings</h2><p>This browser isn\u2019t letting WarPig save maps. A private window does that. Export a file to keep your work.</p><div class="row"><button data-x>OK</button></div>') }
-  const when = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-  const d = dialog(`<h2>My Drawings</h2>${list.length ? `<div class="scroll"><table class="maps"><tr><th>Name<th>Updated<th>State<th>Type<th></tr>${list.map(m => `<tr><td><button data-o="${m.id}">${esc(m.name)}</button><td>${when(m.updated)}<td>${m.st}<td>${{ congress: 'Congress', upper: 'Senate', lower: 'House', other: 'Other' }[m.level]}<td><button class="del" data-del="${m.id}" aria-label="Delete ${esc(m.name)}">\u2715</button></tr>`).join('')}</table></div>` : '<p>Nothing here yet. Every map you draw is saved by itself.</p>'}<p class="dim">Your maps live on this computer, in this browser. Save everything to a file now and then, and before you change computers.</p><div class="row"><button class="go1" id="nw">New Drawing</button><button id="bk">Save Everything to a File</button><button data-x>Close</button></div>`)
+  list = list.filter(m => !m.ch); const when = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  const d = dialog(`<h2>My Drawings</h2>${list.length ? `<div class="scroll"><table class="maps"><tr><th>Name<th>Updated<th>State<th>Type<th></tr>${list.map(m => `<tr><td><button data-o="${m.id}">${esc(m.name)}</button><td>${when(m.updated)}<td>${m.st}<td>${{ congress: 'Congress', upper: 'Senate', lower: 'House', other: 'Other' }[m.level]}<td><button class="del" data-del="${m.id}" aria-label="Delete ${esc(m.name)}">\u2715</button></tr>`).join('')}</table></div>` : '<p>Nothing here yet. Every map you draw is saved by itself.</p>'}<p class="dim">Your maps live on this computer, in this browser. Save everything to a file now and then, and before you change computers. Challenge maps are kept with the challenges, and go in that file too.</p><div class="row"><button class="go1" id="nw">New Drawing</button><button id="bk">Save Everything to a File</button><button data-x>Close</button></div>`)
   d.querySelector('#nw').onclick = () => { d.close(); startDraw({ ask: true }) }; d.querySelector('#bk').onclick = backup
   d.querySelectorAll('[data-o]').forEach(b => b.onclick = async () => { d.close(); const m = list.find(x => x.id === b.dataset.o); if (S.st !== m.st) await go(m.st); startDraw({ map: m, kept: true }) })
   d.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (b.textContent !== 'Delete?') { b.textContent = 'Delete?'; return } await maps.del(b.dataset.del); library() })
 }
-async function backup() { save(`WarPig backup ${new Date().toLocaleDateString('en-CA')}.json`, JSON.stringify({ app: 'warpig', version: 1, maps: await maps.all(), margins: S.margins, set: S.set, dates: S.dates, edits: S.edits }), 'application/json') }
+async function backup() { save(`WarPig backup ${new Date().toLocaleDateString('en-CA')}.json`, JSON.stringify({ app: 'warpig', version: 1, maps: await maps.all(), margins: S.margins, set: S.set, dates: S.dates, edits: S.edits, play }), 'application/json') }
 export async function openFile(f) {
   try {
     const text = await f.text(); let j = null; if (/^\s*[{[]/.test(text)) j = JSON.parse(text)
     if (j?.app === 'warpig') {   // newer copies already here always win
-      const have = new Map((await maps.all()).map(m => [m.id, m.updated])); let n = 0; for (const q of j.maps ?? []) { const m = tidy(q); if (m && !(have.get(m.id) >= m.updated)) { await maps.put(m); n++ } }
+      const have = new Map((await maps.all()).map(m => [m.id, m.updated])); let n = 0; const all = await maps.all(), old = new Map(all.map(m => [m.id, m])); for (const q of j.maps ?? []) { const m = tidy(q), o = m && old.get(m.id); if (!m || (m.medal && o ? o.medal > m.medal || o.medal === m.medal && (o.rank ?? -1e99) >= (m.rank ?? -1e99) : have.get(m.id) >= m.updated)) continue; await maps.put(m); if (!m.ch) n++ }
+      const had = Object.keys(play.c).length; joinPlay(j.play)
       const g = v => Number.isFinite(+v) ? Math.max(0, +v) : null, known = Object.fromEntries(Object.entries(j.set ?? {}).filter(([k, v]) => k in S.set && typeof v === typeof S.set[k])); Object.assign(S.set, known); for (const k in S.margins) S.margins[k] = g(j.margins?.[k]) ?? S.margins[k]
       for (const d of j.dates ?? []) if (/^\d{4}-\d\d-\d\d$/.test(d?.d) && d.n && !S.dates.some(x => x.d === d.d && x.n === d.n)) S.dates.push({ n: String(d.n).slice(0, 40), d: d.d }); if (!Object.keys(S.edits).length) S.edits = tidyEdits(j.edits)
-      keep(); await paint(); await library(); return say(n === 1 ? 'Added 1 map' : `Added ${n} maps`)
+      keep(); dress(); await paint(); await library(); const more = Object.keys(play.c).length - had; return say(`${n === 1 ? 'Added 1 map' : `Added ${n} maps`}${j.play ? more > 0 ? ` and ${more} ${more === 1 ? 'medal' : 'medals'}` : ', and your medals are up to date' : ''}`)
     }
     const m = await (await drawPart()).read(text, j, f.name); if (S.st !== m.st) await go(m.st); await startDraw({ map: m, keep: true }); if (m.message) dialog(`<h2>Opened ${esc(f.name)}</h2><p>${esc(m.message)}</p><div class="row"><button data-x>OK</button></div>`)
   } catch (e) { dialog(`<h2>That file didn\u2019t open</h2><p>${esc(e.message)}</p><p class="dim">WarPig opens Precinct Assignment and District Shapes files from Dave\u2019s, Districtr files, and its own backups.</p><div class="row"><button data-x>OK</button></div>`) }
@@ -224,13 +228,20 @@ navigator.storage?.persist?.().catch(() => 0)
 // ---- the first time it opens, and a link that carries a private note ----
 const pack = t => btoa(String.fromCharCode(...new TextEncoder().encode(t))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''), unpack = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))
 const fly = async () => { if (S.draw) await leaveDraw(); if (S.st !== 'VA') await go('VA'); sm.fly(say) }
-function welcome(note) {
-  S.set.met = 1; keep(); const d = dialog(`${note ? `<p class="letter">${esc(note)}</p>` : ''}<h2>WarPig</h2><p>Every US House election since 1976, on real terrain. Open a state, tilt its mountains, and draw its districts.</p><div class="row"><button class="go1" data-w="fly">Fly Over Virginia</button><button data-w="draw">Draw Virginia</button><button data-x>Look Around</button></div>`)
+function welcome(note, trial) {
+  if (!trial) { S.set.met = 1; keep() } const d = dialog(`${note ? `<p class="letter">${esc(note)}</p>` : ''}<h2>WarPig</h2><p>Every US House election since 1976, on real terrain. Open a state, tilt its mountains, and draw its districts.</p><div class="row"><button class="go1" data-w="fly">Fly Over Virginia</button><button data-w="draw">Draw Virginia</button><button data-x>Look Around</button></div>`)
   d.querySelectorAll('[data-w]').forEach(b => { b.onclick = async () => { d.close(); if (b.dataset.w === 'fly') return fly(); if (S.st !== 'VA') await go('VA'); startDraw() } })
 }
-function compose() {   // reached only by adding #note to the address
-  const d = dialog('<h2>A note for whoever opens it</h2><p class="dim">Your words travel inside the link. They aren\u2019t uploaded or saved anywhere, and only someone with the link can see them.</p><label>Note<textarea id="v" rows="6" maxlength="1500"></textarea></label><div class="row"><button class="go1" id="k">Copy the Link</button><button id="see">See It First</button><button data-x>Cancel</button></div>'), text = () => d.querySelector('#v').value.trim()
-  d.querySelector('#k').onclick = () => { if (text()) copy(`${location.origin}${location.pathname}#hi=${pack(text())}`, 'Send it to the person you wrote to, or open it once on their computer.') }; d.querySelector('#see').onclick = () => { if (text()) welcome(text()) }
+async function compose(was = { n: '', s: [] }) {   // reached only by adding #note to the address
+  const { WHEN } = await import('./badges.js'), l = was.s, row = (s, i) => { const [k, day] = s.w.split(':'); return `<fieldset data-i="${i}"><label>Name<input data-f="t" maxlength="60" value="${esc(s.t)}" placeholder="The Grand Slam"></label><label>What it says when it appears<textarea data-f="m" rows="2" maxlength="400">${esc(s.m)}</textarea></label><label>What sets it off<select data-f="w">${WHEN.map(([v, t]) => `<option value="${v}" ${v === k ? 'selected' : ''}>${t[0].toUpperCase() + t.slice(1)}</option>`).join('')}</select></label>${k === 'date' ? `<label>Date<input data-f="day" type="date" value="${esc(day ?? '')}"></label>` : ''}<button data-cut="${i}">Remove</button></fieldset>` }
+  const d = dialog(`<h2>A note for whoever opens it</h2><p class="dim">Your words travel inside the link. They aren\u2019t uploaded or saved anywhere, and only someone with the link can see them.</p><label>Note<textarea id="v" rows="5" maxlength="1500">${esc(was.n)}</textarea></label><h3>Secret achievements</h3><p class="dim">Write as many as 12. Nothing in WarPig mentions them until one goes off, and then your words appear.</p>${l.map(row).join('')}<div class="row"><button id="add" ${l.length >= 12 ? 'disabled' : ''}>Add a Secret Achievement</button></div><div class="row"><button class="go1" id="k">Copy the Link</button><button id="see">See the Note First</button><button data-x>Cancel</button></div>`)
+  const read = () => ({ n: d.querySelector('#v').value.trim(), s: [...d.querySelectorAll('fieldset')].map(f => { const g = k => f.querySelector(`[data-f=${k}]`)?.value.trim() ?? '', w = g('w'); return { t: g('t'), m: g('m'), w: w === 'date' ? `date:${g('day')}` : w } }) }), again = f => { const x = read(), top = d.scrollTop; f(x); compose(x).then(() => { d.scrollTop = top }) }
+  d.querySelector('#add').onclick = () => again(x => x.s.push({ t: '', m: '', w: 'medal1' })); d.querySelectorAll('[data-cut]').forEach(b => { b.onclick = () => again(x => x.s.splice(+b.dataset.cut, 1)) }); d.querySelectorAll('[data-f=w]').forEach(b => { b.onchange = () => again(() => 0) })
+  d.querySelector('#see').onclick = () => { const x = read(); if (x.n) welcome(x.n, true) }
+  d.querySelector('#k').onclick = () => { const x = read(), bad = x.s.findIndex(s => !s.t || s.w === 'date:'); if (bad >= 0) { const f = d.querySelectorAll('fieldset')[bad]; (f.querySelector('[data-f=t]').value.trim() ? f.querySelector('[data-f=day]') : f.querySelector('[data-f=t]')).focus(); return say('Each secret achievement needs a name, and a date if you chose one') } if (!x.n && !x.s.length) return; copy(`${location.origin}${location.pathname}#hi=${pack(x.s.length ? JSON.stringify(x) : x.n)}`, `Send it to the person you wrote to, or open it once on their computer.${x.s.length ? ' Opening it yourself puts the secrets in your own browser, so test it in an Incognito window.' : ''}`) }
+}
+function letter(t) {   // a plain note, or a note with secret achievements tucked in
+  let x = null; try { x = JSON.parse(t) } catch { /* only words */ } if (!Array.isArray(x?.s)) return welcome(t.slice(0, 1500)); for (const s of x.s.slice(0, 12)) hide(s); joinPlay({}); welcome(String(x.n ?? '').slice(0, 1500))
 }
 
 // ---- begin ----
@@ -243,14 +254,16 @@ export async function openHash() {
     const take = () => { if (YEARS.includes(+y)) S.year = +y; S.edits = e; S.undo = []; S.src = 'mine'; S.cmp = null; paint() }
     if (!mine || JSON.stringify(S.edits) === JSON.stringify(e)) take(); else { const q = dialog(`<h2>Open this results map?</h2><p>It replaces your own, which has ${mine} changed ${mine === 1 ? 'seat' : 'seats'}.</p><div class="row"><button class="go1" id="k">Open</button><button data-x>Keep Mine</button></div>`); q.querySelector('#k').onclick = () => { q.close(); take() } }
   }
-  if (h === 'note' || h.startsWith('hi=')) { history.replaceState(history.state, '', home()); h === 'note' ? compose() : welcome(unpack(h.slice(3)).slice(0, 1500)); return }
+  if (h === 'note' || h.startsWith('hi=')) { history.replaceState(history.state, '', home()); h === 'note' ? compose() : letter(unpack(h.slice(3))); return }
   if (STATES[h]) { await go(h); return true }
 }
 async function begin() {
   await ready; await us.setup({ hover, tap: (a, e) => { if (S.edit && a[1] !== null) return edit(a, e); if (e.pointerType === 'mouse' || S.set.national === 'totals' && e.pointerType === '') go(a[0]); else hover(a, e, true) } })
   const link = () => openHash().catch(e => { if (e instanceof Told) return true; dialog(`<h2>That link didn\u2019t open</h2><p>${esc(e.message)}</p><div class="row"><button data-x>OK</button></div>`) })
-  tick(); const plain = !location.hash; if (!await link()) await paint(); addEventListener('hashchange', link); if (plain && !S.set.met && !location.search.includes('test')) welcome()
-  document.body.dataset.ready = 1; setTimeout(() => { import('./statemap.js').catch(() => 0) }, 1500)   // warm up, so the first state opens at once
+  dress(); tick(); const plain = !location.hash; if (!await link()) await paint(); addEventListener('hashchange', link); if (plain && !S.set.met && !location.search.includes('test')) welcome()
+  document.body.dataset.ready = 1; if (play.secret.length || play.days.length) setTimeout(async () => (await import('./badges.js')).check({ type: 'open' }), 2500)
+  addEventListener('flown', async () => (await import('./badges.js')).check({ type: 'fly' })); addEventListener('peak', async () => (await import('./badges.js')).check({ type: 'peak' }))
+  setTimeout(() => { import('./statemap.js').catch(() => 0) }, 1500)   // warm up, so the first state opens at once
   if ('launchQueue' in window) launchQueue.setConsumer(async p => { if (p.files?.length) openFile(await p.files[0].getFile()) })
 }
 begin()   // not awaited here, because the drawing part loads this file too

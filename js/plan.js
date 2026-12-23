@@ -23,8 +23,9 @@ export async function land(st) {
   const near = Array.from({ length: n }, () => []); u.near.forEach((l, i) => { for (const j of l) { near[i].push(j); near[j].push(i) } })
   const edge = new Uint8Array(n); for (let i = 0; i < u.borders.length; i += 3) if (u.borders[i + 1] < 0) edge[u.borders[i]] = 1
   const byCounty = u.counties.map(() => []); u.county.forEach((c, i) => byCounty[c].push(i))
+  const isle = new Int32Array(n).fill(-1); for (let i = 0; i < n; i++) if (isle[i] < 0) { const q = [i]; isle[i] = i; for (let j = 0; j < q.length; j++) for (const x of near[q[j]]) if (isle[x] < 0) { isle[x] = i; q.push(x) } }   // which island each precinct is on
   const city = unrle(u.city), byCity = [[], ...u.cities.map(() => [])]; city.forEach((c, i) => byCity[c].push(i))
-  const L = { st, u, n, city, byCity, arcs, sideA, sideB, shapes, find, inBox, near, edge, byCounty, total: u.pop[0].reduce((a, b) => a + b, 0), at: i => [u.xy[i * 2] / 1e4, u.xy[i * 2 + 1] / 1e4], index: new Map(u.ids.map((k, i) => [k, i])) }
+  const L = { st, u, n, isle, city, byCity, arcs, sideA, sideB, shapes, find, inBox, near, edge, byCounty, total: u.pop[0].reduce((a, b) => a + b, 0), at: i => [u.xy[i * 2] / 1e4, u.xy[i * 2 + 1] / 1e4], index: new Map(u.ids.map((k, i) => [k, i])) }
   SETS.set(st, L); if (SETS.size > 3) SETS.delete(SETS.keys().next().value)
   return L
 }
@@ -71,8 +72,8 @@ export class Plan {
     const { L, n, d } = this, loose = [], broken = [], holes = [], strays = []; for (let i = 0; i < L.n; i++) if (!d[i]) loose.push(i)
     for (let k = 1; k <= n; k++) {
       const p = this.parts(k); if (!p.length) continue
-      // Alaska and Hawaii have islands that touch nothing, so only a piece with land neighbors counts as broken off
-      const cut = p.slice(1).filter(q => q.some(i => L.near[i].length)); if (cut.length) broken.push([k, cut])
+      // A district may reach across water to another island, but its land on any one island has to connect
+      const on = new Set(), cut = p.filter(q => on.has(L.isle[q[0]]) || !on.add(L.isle[q[0]])); if (cut.length) broken.push([k, cut])
       const round = new Set(); let out = false; for (const i of p.flat()) { if (L.edge[i]) out = true; for (const x of L.near[i]) if (d[x] !== k) round.add(d[x]) } if (!out && round.size === 1 && !round.has(0)) holes.push(k)
     }
     for (let i = 0; i < L.n; i++) { const l = L.near[i]; if (!l.length || l.some(x => d[x] === d[i] && d[i])) continue; const a = d[l[0]]; if (a && a !== d[i] && l.every(x => d[x] === a)) strays.push([i, a]) }

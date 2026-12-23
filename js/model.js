@@ -12,11 +12,32 @@ const KEY = 'warpig', saved = (() => { try { return JSON.parse(localStorage[KEY]
 export const S = {
   year: 2024, st: null, level: 'us', src: 'past', cmp: null, edit: null, edits: {}, pick: 'D', undo: [], draw: null,
   margins: { safe: 15, likely: 5, lean: 1 }, dates: [], ...saved,
-  set: { national: 'totals', seats: 'state', flips: 0, pie: 'margins', date: 0, relief: 1, topo: 0, contours: 0, ridges: 0, water: 1, towns: 1, strength: 78, height: 3, neighbors: 0, quality: 'auto', move: 'two', swipe: 'move', asked: 0, met: 0, ...saved.set },
+  set: { national: 'totals', seats: 'state', flips: 0, pie: 'margins', date: 0, relief: 1, topo: 0, contours: 0, ridges: 0, water: 1, towns: 1, strength: 78, height: 3, neighbors: 0, quality: 'auto', move: 'two', swipe: 'move', asked: 0, met: 0, look: '', ...saved.set },
 }
 S.edits ??= {}; S.dates ??= []; if (!YEARS.includes(S.year)) S.year = 2024
 S.st = null; S.edit = null; S.draw = null; S.undo = []
 export const keep = () => { try { localStorage[KEY] = JSON.stringify({ year: S.year, src: S.src, margins: S.margins, set: S.set, dates: S.dates, edits: S.edits, base: S.base }) } catch { /* private window */ } }
+
+// ---- what he has earned in the challenges, remembered here too ----
+// c: best medal, times and strokes for each challenge. now: the attempt in progress. b: achievements. life: running totals
+const PKEY = 'warpigPlay', FRESH = () => ({ v: 1, c: {}, now: {}, b: {}, life: {}, days: [], daily: {}, secret: [] })
+export const play = (() => { try { return { ...FRESH(), ...JSON.parse(localStorage[PKEY] || '{}') } } catch { return FRESH() } })()
+try { const old = JSON.parse(localStorage.warpigStars || 'null'); if (old) { ['warm', 'shape', 'split', 'mirror', 'close', 'blue', 'red', 'quiet', 'speed', 'marathon', 'experts'].forEach((k, i) => { if (old[i] > 0) play.c['VA.' + k] ??= { m: Math.min(3, old[i]), t: {}, s: {}, d: {} } }); localStorage[PKEY] = JSON.stringify(play); localStorage.removeItem('warpigStars') } } catch { /* nothing from before */ }
+export const keepPlay = () => { try { localStorage[PKEY] = JSON.stringify(play) } catch { /* private window */ } }
+export const today = (d = new Date()) => d.toLocaleDateString('en-CA')
+export const mapId = (kind, key) => `${kind}-${key.replace('.', '_')}`
+export function joinPlay(o) {   // from a backup: the better of the two, one challenge at a time
+  if (!o || typeof o !== 'object') return; const key = k => /^([A-Z]{2}|od|dt|th|hr)\.[a-z]{2,10}$/.test(k), day = d => /^\d{4}-\d\d-\d\d$/.test(d), each = x => Object.entries(x && typeof x === 'object' ? x : {}), nums = (a, b, f) => { const r = { ...a }; for (const [k, v] of each(b)) if (/^[1-4]$/.test(k) && Number.isFinite(v) && v >= 0) r[k] = k in r ? f(r[k], v) : v; return r }
+  for (const [k, x] of each(o.c)) if (key(k) && whole(x?.m, 0, 4)) { const a = play.c[k] ?? { m: 0, t: {}, s: {}, d: {} }; const d = { ...a.d }; for (const [i, v] of each(x.d)) if (/^[1-4]$/.test(i) && day(v) && !(d[i] <= v)) d[i] = v; play.c[k] = { m: Math.max(a.m, x.m), t: nums(a.t, x.t, Math.min), s: nums(a.s, x.s, Math.min), d } }
+  for (const [k, x] of each(o.now)) if (key(k) && !play.now[k] && Number.isFinite(x?.t)) play.now[k] = { t: x.t, s: x.s | 0, h: x.h | 0, u: x.u | 0, m: Math.min(4, x.m | 0), x: 1 }
+  for (const [k, x] of each(o.b)) if (/^[\w.-]{1,30}$/.test(k) && whole(x?.l, 1, 4)) { const a = play.b[k]; if (!a || a.l < x.l) play.b[k] = { l: x.l, d: day(x.d) ? x.d : today() } }
+  for (const [k, v] of each(o.life)) if (/^\w{1,8}$/.test(k) && Number.isFinite(v)) play.life[k] = Math.max(play.life[k] ?? 0, v)
+  for (const [k, v] of each(o.daily)) if (day(k) && whole(v, 1, 4)) play.daily[k] = Math.max(play.daily[k] ?? 0, v)
+  play.days = [...new Set([...play.days, ...(Array.isArray(o.days) ? o.days : []).filter(day)])].sort()
+  for (const x of Array.isArray(o.secret) ? o.secret : []) hide(x); keepPlay()
+}
+// An achievement someone wrote for him. It stays out of sight until he earns it.
+export function hide(x) { if (typeof x?.t !== 'string' || typeof x.w !== 'string' || !x.t.trim()) return; const s = { t: x.t.slice(0, 60), m: String(x.m ?? '').slice(0, 400), w: x.w.slice(0, 20), ...(/^\d{4}-\d\d-\d\d$/.test(x.d) ? { d: x.d } : {}) }, a = play.secret.find(y => y.t === s.t); if (a) { if (s.d && !a.d) a.d = s.d } else if (play.secret.length < 40) play.secret.push(s) }
 
 // ---- files, fetched once ----
 const got = new Map()
@@ -79,7 +100,7 @@ const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi
 export function tidy(m) {   // a map from a file: keep what makes sense, or nothing
   if (!m || !STATES[m.st] || !['congress', 'upper', 'lower', 'other'].includes(m.level) || !whole(m.n, 2, 250) || !Array.isArray(m.a) || m.a.length % 2 || !m.a.every((v, i) => whole(v, i % 2 ? 0 : 1, i % 2 ? m.n : 1e6))) return null
   const each = (o, f) => Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => whole(+k, 1, m.n) && f(v))), id = /^[\w-]{1,40}$/.test(m.id) ? m.id : Math.random().toString(36).slice(2, 9), when = v => whole(v, 1, 9e15) ? v : Date.now()
-  return { id, name: String(m.name ?? 'My map').slice(0, 60), st: m.st, level: m.level, n: m.n, a: m.a, names: each(m.names, v => typeof v === 'string' && v.length < 40), colors: each(m.colors, v => /^#[0-9a-f]{6}$/i.test(v)), locked: (Array.isArray(m.locked) ? m.locked : []).filter(k => whole(k, 1, m.n)), lock: !!m.lock, vote: typeof m.vote === 'string' ? m.vote : undefined, shift: Number.isFinite(m.shift) ? m.shift : 0, pins: (Array.isArray(m.pins) ? m.pins : []).filter(q => typeof q?.t === 'string' && Math.abs(q.x) <= 180 && Math.abs(q.y) <= 90).slice(0, 200).map(q => ({ t: q.t.slice(0, 40), x: +q.x, y: +q.y })), created: when(m.created), updated: when(m.updated) }
+  return { id, name: String(m.name ?? 'My map').slice(0, 60), st: m.st, level: m.level, n: m.n, a: m.a, names: each(m.names, v => typeof v === 'string' && v.length < 40), colors: each(m.colors, v => /^#[0-9a-f]{6}$/i.test(v)), locked: (Array.isArray(m.locked) ? m.locked : []).filter(k => whole(k, 1, m.n)), lock: !!m.lock, vote: typeof m.vote === 'string' ? m.vote : undefined, shift: Number.isFinite(m.shift) ? m.shift : 0, pins: (Array.isArray(m.pins) ? m.pins : []).filter(q => typeof q?.t === 'string' && Math.abs(q.x) <= 180 && Math.abs(q.y) <= 90).slice(0, 200).map(q => ({ t: q.t.slice(0, 40), x: +q.x, y: +q.y })), created: when(m.created), updated: when(m.updated), ...(/^([A-Z]{2}|od|dt|th|hr)\.[a-z]{2,10}$/.test(m.ch) ? { ch: m.ch } : {}), ...(whole(m.medal, 1, 4) ? { medal: m.medal } : {}), ...(Number.isFinite(m.rank) ? { rank: m.rank } : {}) }
 }
 export const tidyEdits = o => Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => /^[A-Z]{2}-(\d{1,2}|AL)$/.test(k) && (v === 'off' || Number.isFinite(v) && Math.abs(v) <= 100)))
 const db = new Promise((ok, no) => { const q = indexedDB.open('warpig', 2); q.onupgradeneeded = () => { const d = q.result, have = d.objectStoreNames; if (!have.contains('maps')) d.createObjectStore('maps', { keyPath: 'id' }); if (!have.contains('past')) d.createObjectStore('past', { keyPath: 'k' }) }; q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) })

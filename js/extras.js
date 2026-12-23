@@ -1,10 +1,11 @@
-// The Explore menu: the history tour, challenges, rules checker, election night, class report and what-if systems.
+// The Explore menu: the history tour, rules checker, election night, class report and what-if systems.
 import { S, STATES, SHADE, TOSS, races, seats, shade, lead, load } from './model.js'
-import { $, esc, num, pct, signed, note, say, dialog, save } from './ui.js'
+import { $, esc, num, pct, signed, note, dialog, save } from './ui.js'
 import { go, startDraw, leaveDraw, drawPart } from './app.js'
 import * as sm from './statemap.js'
 import * as us from './national.js'
 import * as side from './side.js'
+let dr   // the drawing half, once it's open
 const link = (t, u) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`
 
 // ---- Virginia through time ----
@@ -27,43 +28,6 @@ async function visit() {
   if (x.f) { const v = get(x.f), g = v && us.unpack(v); if (g) { sm.set('area', { ...g, features: g.features.map(f => ({ ...f, id: undefined })) }); sm.set('lines', g); const all = us.rim(v); sm.land(all); sm.fit(all, 'VA', 900); sm.names(g.features.length > 1 ? g.features.map(f => ({ t: String(f.properties.d), at: sm.spot(f.geometry) })) : []); for (const f of g.features) sm.map.setFeatureState({ source: 'area', id: f.properties.d }, { c: x.d.includes(f.properties.d) ? '#d9a066' : COL[f.properties.d % 8] }) } const two = x.f2 && get(x.f2); sm.set('other', two ? us.unpack(two) : undefined); sm.set('county') }
   const years = new Date().getFullYear() - 1789, last = stop === STOPS.length - 1
   note(`<small>${x.y} \u00B7 ${stop + 1} of ${STOPS.length}</small><h2>${x.t}</h2><p>${last ? `${years} years of maps. Draw the next one.` : x.b}</p>${x.s.length ? `<small>Sources: ${x.s.map(([t, u]) => link(t, u)).join(', ')}</small>` : ''}<div class="row"><button data-p ${stop ? '' : 'disabled'}>Back</button>${last ? '<button class="go1" data-draw>Draw Virginia</button>' : '<button class="go1" data-n>Next</button>'}<button data-x>End</button></div>`, n => { n.onclick = async e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if ('n' in d) { stop++; visit() } else if ('p' in d) { stop--; visit() } else { note(null); sm.set('other'); await go('VA'); if ('draw' in d) startDraw() } } })
-}
-
-// ---- challenges ----
-const T = p => p.t.slice(1), D = p => T(p).filter(x => x.m > 0).length, R = p => T(p).filter(x => x.m < 0).length, close = p => T(p).filter(x => Math.abs(x.m) < 5).length, comp = p => p.scores()?.compactness ?? 0
-const G = [
-  ['Warm-up', 'Draw 11 connected districts with nobody left out. The closer the populations, the more stars.', [[p => p.c.range <= .1, 'Range of 10% or less'], [p => p.c.range <= .04, '4% or less'], [p => p.c.range <= .0075, '0.75% or less']]],
-  ['Shape up', 'Make the districts compact.', [[p => comp(p) >= 24, 'Compactness of 24, like the 2016 map'], [p => comp(p) >= 47, '47, like today\u2019s map'], [p => comp(p) >= 60, '60']]],
-  ['Keep it together', 'Split as few counties and cities as you can.', [[p => p.splits().n <= 14, '14 split or fewer, like the 2016 map'], [p => p.splits().n <= 9, '9, like today\u2019s map'], [p => p.splits().n <= 6, '6']]],
-  ['Mirror', 'Democrats won 55.2% of the two-party vote. Make the seats match: six Democratic, five Republican.', [[p => D(p) === 6 && R(p) === 5, 'Six and five'], [p => p.splits().n <= 9, 'With 9 split counties or fewer'], [p => comp(p) >= 47, 'And a Compactness of 47']]],
-  ['Nail-biters', 'Draw as many close seats as you can.', [[p => close(p) >= 3, 'Three seats within 5 points'], [p => close(p) >= 5, 'Five'], [p => close(p) >= 7, 'Seven']]],
-  ['Blue brush', 'Win as many Democratic seats as you can.', [[p => D(p) >= 8, 'Eight'], [p => D(p) >= 9, 'Nine'], [p => D(p) >= 10, 'Ten, like the voided 2026 map']]],
-  ['Red brush', 'Win as many Republican seats as you can.', [[p => R(p) >= 6, 'Six'], [p => R(p) >= 7, 'Seven'], [p => R(p) >= 8, 'Eight, as in 2012 and 2014']]],
-  ['Quiet gerrymander', 'Win eight seats for either party without it showing.', [[p => Math.max(D(p), R(p)) >= 8 && comp(p) >= 24, 'Eight seats and a Compactness of 24'], [p => p.splits().n <= 9, 'With 9 split counties or fewer'], [p => comp(p) >= 47, 'And a Compactness of 47']]],
-  ['Speed round', 'This map is broken: two districts are in pieces and the populations are off. Repair it.', [[p => p.c.range <= .1, 'Repaired, within 10%'], [p => (Date.now() - began) < 6e5, 'In under 10 minutes'], [p => (Date.now() - began) < 3e5, 'In under 5']], 'broken'],
-  ['Delegate marathon', 'Draw all 100 House of Delegates districts within 5% of ideal.', [[p => T(p).every(x => Math.abs(x.off) <= .05), 'Every district within 5%'], [p => p.splits().n <= 60, '60 split counties or fewer'], [p => p.splits().n <= 50, '50']], 'lower'],
-  ['Beat the experts', 'Match or beat today\u2019s real map on Dave\u2019s five ratings.', [[p => beats(p) >= 3, 'On three of five'], [p => beats(p) >= 4, 'On four'], [p => beats(p) >= 5, 'On all five']], 'blend'],
-]
-let began = 0, dr
-const beats = p => { const s = p.scores(), r = dr.real?.scores; return s && r ? Object.keys(r).filter(k => s[k] >= r[k]).length : 0 }
-const best = () => { try { return JSON.parse(localStorage.warpigStars || '{}') } catch { return {} } }
-export function challenges() {
-  const b = best(); const d = dialog(`<h2>Challenges</h2><p class="dim">Virginia, with real precincts and the 2020 presidential vote. Every one also needs connected districts and nobody left out.</p>${G.map((g, i) => `<button data-i="${i}" style="display:flex;width:100%;justify-content:space-between;align-items:center;margin:4px 0;min-height:48px"><span>${g[0]}</span><span style="color:var(--cop)">${'\u2605'.repeat(b[i] ?? 0)}${'\u2606'.repeat(3 - (b[i] ?? 0))}</span></button>`).join('')}<div class="row"><button data-x>Close</button></div>`)
-  d.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { d.close(); play(+x.dataset.i) })
-}
-async function play(i) {
-  const [name, text, stars, kind] = G[i]; dr = await drawPart(); if (S.draw) await leaveDraw(); if (S.st !== 'VA') await go('VA')
-  const { unrle, land } = await import('./plan.js'), L = await land('VA'); let a = null, n = 11, lv = 'congress'
-  if (kind === 'broken') { a = unrle(L.u.maps.c2021); const swap = (c, k) => { for (const j of L.byCounty[L.u.counties.indexOf(c)] ?? []) a[j] = k }; swap('Albemarle', 9); swap('Rockingham', 2); swap('Halifax', 8) } else if (kind === 'lower') { n = 100; lv = 'lower' } else if (kind === 'blend') a = unrle(L.u.maps.c2021)
-  const { rle } = await import('./plan.js'); await startDraw({ map: { id: `c${i}-${Date.now().toString(36)}`, name: `Challenge: ${name}`, st: 'VA', level: lv, n, a: a ? rle(a) : [L.n, 0], names: {}, colors: {}, locked: [], created: Date.now(), updated: Date.now(), vote: kind === 'blend' ? '16-20_COMP' : '20_PRES' } })
-  began = Date.now(); let small = false; const watch = () => {
-    const p = dr.P; if (!p) return; p.c = p.check(); const base = !p.c.loose.length && !p.c.broken.length && !p.c.empty && (kind === 'lower' || p.c.range <= .1), won = base ? stars.findIndex(s => !s[0](p)) : 0, got = base ? won < 0 ? 3 : won : 0
-    const b = best(); if (got > (b[i] ?? 0)) { b[i] = got; try { localStorage.warpigStars = JSON.stringify(b) } catch { /* private window */ } say(`${'\u2605'.repeat(got)} ${name}`) }
-    if (small) return note(`<button data-show style="width:100%;display:flex;justify-content:space-between;align-items:center"><span>${name}</span><span style="color:var(--cop)">${'\u2605'.repeat(got)}${'\u2606'.repeat(3 - got)}</span></button>`, q => q.onclick = () => { small = false; watch() })
-    const li = (y, t) => `<li class="${y ? 'ok' : ''}">${y ? '\u2713' : '\u25CB'} ${t}</li>`
-    note(`<h2>${name}</h2><p>${text}</p><ul class="chk" style="font-size:15px">${li(!p.c.loose.length && !p.c.empty, 'Everyone has a district')}${li(!p.c.broken.length, 'Every district is in one piece')}${kind === 'lower' ? '' : li(!p.c.empty && p.c.range <= .1, 'Population within 10%')}${stars.map((s, j) => li(base && stars.slice(0, j + 1).every(q => q[0](p)), `${'\u2605'.repeat(j + 1)} ${s[1]}`)).join('')}</ul><div class="row"><button data-end>End challenge</button><button data-hide>Hide</button></div>`, q => q.onclick = e => { const x = e.target.closest('button')?.dataset; if (!x) return; if ('hide' in x) { small = true; watch() } if ('end' in x) { dr.onChange.delete(watch); note(null) } })
-  }
-  dr.onChange.add(watch); dr.onStop.push(() => dr.onChange.delete(watch)); setTimeout(watch, 100)
 }
 
 // ---- Virginia's rules ----

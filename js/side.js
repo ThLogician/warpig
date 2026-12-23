@@ -1,5 +1,5 @@
 // The right-hand column: ring chart and party buttons.
-import { S, STATES, SHADE, TOSS, races, group, GROUPS, id } from './model.js'
+import { S, STATES, SHADE, TOSS, races, group, GROUPS } from './model.js'
 import { $ } from './ui.js'
 const arc = (r0, r1, a, b) => { const p = (r, t) => `${(100 + r * Math.sin(t)).toFixed(2)} ${(100 - r * Math.cos(t)).toFixed(2)}`, big = Math.abs(b - a) > Math.PI ? 1 : 0, s = b > a ? 1 : 0; return `M${p(r1, a)}A${r1} ${r1} 0 ${big} ${s} ${p(r1, b)}L${p(r0, b)}A${r0} ${r0} 0 ${big} ${1 - s} ${p(r0, a)}Z` }
 // counts: { D:[current,safe,likely,lean,tilt], R:[...], T }. Democrats run clockwise from the bottom, Republicans the other way.
@@ -15,7 +15,7 @@ export function ring(counts, center) {
 export function tally(list) { const c = { D: [0, 0, 0, 0, 0], R: [0, 0, 0, 0, 0], T: 0 }; for (const r of list) { if (r.off) continue; if (r.only) c[r.only][0]++; else if (!r.m || r.diff && Math.abs(r.m) < .01) c.T++; else c[r.m > 0 ? 'D' : 'R'][group(r.m)]++ } return c }
 export function party(counts, pick) {
   const n = { D: counts.D.reduce((a, b) => a + b, 0), R: counts.R.reduce((a, b) => a + b, 0) }, order = n.R > n.D ? ['R', 'D'] : ['D', 'R']
-  $('party').innerHTML = order.map(p => `<button data-p="${p}" style="background:${SHADE[p][1]}" class="${pick && S.pick !== p ? 'off' : ''}" ${pick ? `aria-pressed="${S.pick === p}"` : ''}>${p === 'D' ? 'Democrats' : 'Republicans'} ${S.cmp ? '\u2191' : ''}${n[p]}</button>`).join('')
+  $('party').classList.toggle('big', Math.max(n.D, n.R) > 9); $('party').innerHTML = order.map(p => `<button data-p="${p}" style="background:${SHADE[p][1]}" class="${pick && S.pick !== p ? 'off' : ''}" ${pick ? `aria-pressed="${S.pick === p}"` : ''}>${p === 'D' ? 'Democrats' : 'Republicans'} ${S.cmp ? '\u2191' : ''}${n[p]}</button>`).join('')
 }
 export function results() {
   const list = S.st && S.set.seats === 'state' ? races(S.st) : Object.keys(STATES).flatMap(races), c = tally(list)

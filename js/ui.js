@@ -35,4 +35,14 @@ export function dialog(html, bind) { const d = $('dlg'); d.innerHTML = html; bin
 export function save(name, body, type = 'text/plain') { const a = document.createElement('a'); a.href = URL.createObjectURL(body instanceof Blob ? body : new Blob([body], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }
 let quiet
 export function say(t, stay) { const s = $('says'); s.textContent = t; s.style.opacity = 1; clearTimeout(quiet); if (!stay) quiet = setTimeout(() => { s.style.opacity = 0 }, 2600) }
+// Good news, one at a time. Words someone wrote for him wait for a tap, so he can't miss them.
+const news = []; let telling = false
+export function cheer(c) { news.push(c); if (!telling) tell() }
+function tell() {
+  const e = $('cheer'), c = news[0]; if (!c) { telling = false; e.hidden = true; return } telling = true
+  if (c.long) { e.hidden = true; if ($('dlg').open) return setTimeout(tell, 500); news.shift(); const d = dialog(`<div class="win m3">${c.icon}<div><p class="dim">${esc(c.small)}</p><h2>${esc(c.title)}</h2></div></div>${c.text ? `<p class="letter">${esc(c.text)}</p>` : ''}<div class="row"><button class="go1" data-x>Close</button></div>`); return d.addEventListener('close', () => setTimeout(tell, 300), { once: true }) }
+  if ($('dlg').open) { e.hidden = true; return setTimeout(tell, 500) }   // wait until he can see it
+  news.shift(); e.innerHTML = `${c.icon}<div><small>${esc(c.small)}</small><b>${esc(c.title)}</b><span>${esc(c.text)}</span></div>`; e.hidden = false; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); clearTimeout(cheer.t); cheer.t = setTimeout(tell, news.length ? 2600 : 4200)
+}
+$('cheer').onclick = () => { clearTimeout(cheer.t); tell() }
 export function note(html, bind) { const n = $('note'); if (!html) { n.hidden = true; n.textContent = ''; return } n.innerHTML = html; n.hidden = false; bind?.(n); return n }

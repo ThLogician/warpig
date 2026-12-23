@@ -4,6 +4,7 @@ import { feature, mesh, merge } from '../lib/geo.js'
 import { S, FIPS, load, keep } from './model.js'
 import { MapControls } from './controls.js'
 import { $ } from './ui.js'
+import { LOOK } from './looks.js'
 gl.setWorkerUrl(new URL('../lib/maplibre-gl-worker.js', import.meta.url).href)
 export let map, controls, on = {}
 let home, three = false, up = false, shipped, flatTile, slow = 0, now = 'VA', measuring = false
@@ -56,6 +57,7 @@ export async function setup() {
         { id: 'county', type: 'line', source: 'county', paint: { 'line-color': '#000', 'line-opacity': .4, 'line-width': 1 } },
         { id: 'city', type: 'line', source: 'city', paint: { 'line-color': '#ffe9c4', 'line-opacity': .75, 'line-width': 1.1 } },
         { id: 'extra', type: 'line', source: 'extra', paint: { 'line-color': '#fff', 'line-width': 1.6 } },
+        { id: 'glow', type: 'line', source: 'lines', layout: { visibility: 'none', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 8, 'line-blur': 6, 'line-opacity': .7 } },
         { id: 'lines', type: 'line', source: 'lines', layout: { 'line-join': 'round' }, paint: { 'line-color': '#101116', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.8, 10, 3.6] } },
         { id: 'other', type: 'line', source: 'other', layout: { 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 2.2, 'line-dasharray': [2.5, 1.6] } },
         { id: 'pick', type: 'line', source: 'area', filter: ['==', ['get', 'd'], -1], paint: { 'line-color': '#fff', 'line-width': 2.6 } },
@@ -84,10 +86,10 @@ export async function setup() {
 export function zoom(by, p, ms = 0) { const z = Math.max(home ? home.zoom - .4 : 4, Math.min(16, map.getZoom() + Math.log2(by))); map.easeTo({ zoom: z, duration: ms, ...(p ? { around: map.unproject([p.x, p.y]) } : {}) }) }
 export const middle = () => ({ x: $('map').clientWidth / 2, y: $('map').clientHeight / 2 })
 // Labels are drawn once each: n district, t town, c county, p landmark
-const LABEL = { n: ['700 34px', '#fff', 9, 0], t: ['400 25px', '#f4f1ea', 6, 16], u: ['400 25px', '#f4f1ea', 6, 16], c: ['400 23px', '#c9c4b8', 6, 0], p: ['700 25px', '#ffd9a0', 7, 24] }
+const LABEL = { n: ['700 34px', 'label', 9, 0], t: ['400 25px', 'town', 6, 16], u: ['400 25px', 'town', 6, 16], c: ['400 23px', 'cname', 6, 0], p: ['700 25px', 'label', 7, 24] }
 function tag(t, k) {
-  const c = document.createElement('canvas'), x = c.getContext('2d'), [size, ink, halo, dot] = LABEL[k], f = `${size} Cabin, sans-serif`; x.font = f; c.width = Math.ceil(x.measureText(t).width) + 16 + dot; c.height = k === 'n' ? 46 : 36
-  const X = c.width / 2 + (k === 'u' ? -dot : dot) / 2, Y = c.height / 2 + 1; x.font = f; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = halo; x.strokeStyle = 'rgba(0,0,0,.72)'; x.strokeText(t, X, Y); x.fillStyle = ink; x.fillText(t, X, Y)
+  const c = document.createElement('canvas'), x = c.getContext('2d'), [size, who, halo, dot] = LABEL[k], [ink, edge] = LOOK()[who], f = `${size} Cabin, sans-serif`; x.font = f; c.width = Math.ceil(x.measureText(t).width) + 16 + dot; c.height = k === 'n' ? 46 : 36
+  const X = c.width / 2 + (k === 'u' ? -dot : dot) / 2, Y = c.height / 2 + 1; x.font = f; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = halo; x.strokeStyle = edge; x.strokeText(t, X, Y); x.fillStyle = ink; x.fillText(t, X, Y)
   if (dot) { x.beginPath(); x.lineWidth = 4; if (k !== 'p') x.arc(k === 't' ? 11 : c.width - 11, Y - 1, 5, 0, 7); else for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 5 : 11; x.lineTo(16 + r * Math.cos(a), Y - 1 + r * Math.sin(a)) } x.closePath(); x.stroke(); x.fill() }
   return { width: c.width, height: c.height, data: new Uint8Array(x.getImageData(0, 0, c.width, c.height).data.buffer) }
 }
@@ -105,7 +107,8 @@ export function spot(g) {
   const [, cx, cy] = top; for (let i = -2; i < 3; i++) for (let j = -2; j < 3; j++) test(cx + w * i / 5, cy + h * j / 5)
   return [top[1], top[2]]
 }
-export const set = (k, d) => map.getSource(k)?.setData(d ?? EMPTY)
+const given = new Map()
+export const set = (k, d) => { if (['names', 'towns', 'cnames', 'pins'].includes(k)) given.set(k, d ?? EMPTY); map.getSource(k)?.setData(d ?? EMPTY) }
 // District numbers. In a small state they're nudged apart so none hides another. In a crowded one, the largest districts keep theirs until he zooms in.
 let labels = []
 export const names = list => { labels = list.filter(x => x.at); map.setLayoutProperty('names', 'icon-allow-overlap', labels.length < 20); spread() }
@@ -129,11 +132,11 @@ export function fit(shape, st, ms = 0) {   // frame the real outline as it will 
 function frame(bearing) {
   const t = bearing * Math.PI / 180, c = Math.cos(t), s = Math.sin(t); let a = 9, b = 9, x = -9, y = -9
   for (const [u, v] of home.pts) { const p = c * u + s * v, q = c * v - s * u; if (p < a) a = p; if (p > x) x = p; if (q < b) b = q; if (q > y) y = q }
-  const el = $('map'), w = el.clientWidth - 44, h = el.clientHeight - 44, n = $('note'), room = !n.hidden && n.offsetHeight > el.clientHeight * .5 ? Math.min(el.clientWidth * .36, n.offsetLeft + n.offsetWidth - 20) : 0, side = innerWidth > 700 ? 60 : 0, k = Math.min((w - side - room) / (x - a), h / (y - b)), p = (a + x - room / k) / 2, q = (b + y) / 2   // leave room for an open panel
+  const el = $('map'), w = el.clientWidth - 44, h = el.clientHeight - 44, n = $('note'), room = !n.hidden && n.offsetHeight > el.clientHeight * .5 ? Math.min(el.clientWidth * .46, n.offsetLeft + n.offsetWidth - 20) : 0, side = innerWidth > 700 ? 60 : 0, k = Math.min((w - side - room) / (x - a), h / (y - b)), p = (a + x - room / k) / 2, q = (b + y) / 2   // leave room for an open panel
   return { center: new gl.MercatorCoordinate(c * p - s * q, s * p + c * q).toLngLat(), zoom: Math.log2(k / 512) }
 }
 function aim(bearing, pitch) {   // tilted land takes less room, so measure it where it would stand and step closer
-  const c = frame(bearing), el = $('map'), n = $('note'), left = !n.hidden && n.offsetHeight > el.clientHeight * .5 ? Math.min(el.clientWidth * .36, n.offsetLeft + n.offsetWidth - 20) : 0, w = el.clientWidth - 110 - left, h = el.clientHeight - 90, was = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }; let { center, zoom } = c; measuring = true
+  const c = frame(bearing), el = $('map'), n = $('note'), left = !n.hidden && n.offsetHeight > el.clientHeight * .5 ? Math.min(el.clientWidth * .46, n.offsetLeft + n.offsetWidth - 20) : 0, w = el.clientWidth - 110 - left, h = el.clientHeight - 90, was = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }; let { center, zoom } = c; measuring = true
   for (let i = 0; i < 6; i++) { map.jumpTo({ center, zoom, bearing, pitch }); let a = 1e9, b = 1e9, x = -1e9, y = -1e9; for (const q of home.few) { const p = map.project(q); if (p.x < a) a = p.x; if (p.x > x) x = p.x; if (p.y < b) b = p.y; if (p.y > y) y = p.y } center = map.unproject([(a + x) / 2 + 28 - left / 2, (b + y) / 2]); zoom += Math.log2(Math.min(w / (x - a), h / (y - b))) * .85 }
   map.jumpTo(was); measuring = false; return { center, zoom }
 }
@@ -146,12 +149,22 @@ $('tiltV').oninput = e => map.jumpTo({ pitch: +e.target.value }); $('turnV').oni
 let tiles = ''
 export function look() {
   if (!map) return; const s = S.set, T = s.topo, [lo, hi] = LAND[now], see = (l, v) => map.setLayoutProperty(l, 'visibility', v ? 'visible' : 'none')
-  see('hills', s.relief || T); see('tint', T); for (const l of ['water', 'streams']) see(l, s.water || T); map.setPaintProperty('water', 'fill-color', T ? '#2f6f9f' : '#1e4e6c'); map.setPaintProperty('streams', 'line-color', T ? '#2f6f9f' : '#4d93bd'); const z = home?.zoom ?? 6; map.setPaintProperty('streams', 'line-opacity', T ? .9 : ['interpolate', ['linear'], ['zoom'], z + .35, 0, z + 1.1, .75]); see('towns', s.towns); see('cnames', s.towns)
+  see('hills', s.relief || T); see('tint', T); for (const l of ['water', 'streams']) see(l, s.water || T); map.setPaintProperty('water', 'fill-color', T ? '#2f6f9f' : LOOK().water); map.setPaintProperty('streams', 'line-color', T ? '#2f6f9f' : LOOK().stream); const z = home?.zoom ?? 6; map.setPaintProperty('streams', 'line-opacity', T ? .9 : ['interpolate', ['linear'], ['zoom'], z + .35, 0, z + 1.1, .75]); see('towns', s.towns); see('cnames', s.towns)
   if (T) map.setPaintProperty('tint', 'color-relief-color', ['interpolate', ['linear'], ['elevation'], ...RAMP.flatMap(([t, c]) => [(lo + (hi - lo) * t) / 3.28084, c])])
   const c = T || s.contours, r = s.ridges, t = `topo://{z}-{x}-{y}/${c ? 1 : 0}${r ? 1 : 0}${hi - lo < 1000 ? 10 : hi - lo < 2500 ? 5 : 1}`; see('topo', c || r); if ((c || r) && t !== tiles) { tiles = t; map.getSource('topo').setTiles([t]) }
   for (const l of ['area', 'units']) map.setPaintProperty(l, 'fill-opacity', pale ? .12 : T ? controls.drawing ? .3 : 0 : s.strength / 100); map.setPaintProperty('lines', 'line-width', ['interpolate', ['linear'], ['zoom'], 6, T ? 2.6 : 1.8, 10, T ? 4.4 : 3.6])
-  map.setPaintProperty('land', 'fill-color', pale ? '#26272c' : '#6f7178'); map.setPaintProperty('mask', 'fill-opacity', s.neighbors ? .72 : 1); if (three) map.setTerrain({ source: 'dem', exaggeration: s.height }); map.setPixelRatio(ratio()); controls.twoFingers = s.move === 'two'; controls.swipe = s.swipe === 'zoom' || s.move !== 'two' ? 'zoom' : 'move'; $('mTopo').setAttribute('aria-pressed', !!T)
+  dress(); map.setPaintProperty('land', 'fill-color', pale ? LOOK().pale : LOOK().land); map.setPaintProperty('mask', 'fill-opacity', s.neighbors ? .72 : 1); if (three) map.setTerrain({ source: 'dem', exaggeration: s.height }); map.setPixelRatio(ratio()); controls.twoFingers = s.move === 'two'; controls.swipe = s.swipe === 'zoom' || s.move !== 'two' ? 'zoom' : 'move'; $('mTopo').setAttribute('aria-pressed', !!T)
 }
+// His look: background, borders, shading and labels
+let worn = ''
+function dress() {
+  const l = LOOK(); if (worn === l.id) return; const set = (k, p, v) => map.setPaintProperty(k, p, v); $('state').style.background = l.back; set('bg', 'background-color', l.back); set('mask', 'fill-color', l.back); set('lines', 'line-color', l.line)
+  set('fine', 'line-color', l.fine); set('fine', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 7.5, .12 * l.fineO, 10, .45 * l.fineO]); set('county', 'line-color', l.county); set('county', 'line-opacity', l.countyO); set('hills', 'hillshade-shadow-color', l.shadow); set('hills', 'hillshade-highlight-color', l.high); set('hills', 'hillshade-accent-color', l.accent)
+  map.setLayoutProperty('glow', 'visibility', l.glow ? 'visible' : 'none'); if (l.glow) { set('glow', 'line-color', l.glow[0]); set('glow', 'line-width', l.glow[1]); set('glow', 'line-blur', l.glow[2]); set('glow', 'line-opacity', l.glow[3]) }
+  for (const i of map.listImages()) if (i[1] === ':') map.removeImage(i)   // labels are drawn again in the new ink
+  worn = l.id; for (const k of ['names', 'towns', 'cnames', 'pins']) { const s = map.getSource(k), d = given.get(k); if (s && d) s.setData(d) }
+}
+addEventListener('look', () => { if (map) look() })
 // Rivers, towns and county names arrive after the map does
 let near
 async function around(st) {
@@ -159,18 +172,22 @@ async function around(st) {
   const point = (i, x, y, more) => ({ type: 'Feature', properties: { i, ...more }, geometry: { type: 'Point', coordinates: [x, y] } })
   const un = (r, q) => { const o = []; let x = 0, y = 0; for (let i = 0; i < r.length; i += 2) o.push([(x += r[i]) / q, (y += r[i + 1]) / q]); return o }
   load(`data/water/${st}.json`).then(w => { if (near === st) set('water', { type: 'FeatureCollection', features: [...w.p.map(p => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: p.map(r => un(r, w.q)) } })), ...w.l.map(([n, r]) => ({ type: 'Feature', properties: { n }, geometry: { type: 'LineString', coordinates: un(r, w.q) } }))] }) }).catch(() => 0)
-  load('data/towns.json').then(t => { if (near !== st) return; const z = Math.floor(home.zoom), xs = home.few.map(p => p.lng).filter(x => x < 0).sort((a, b) => a - b), edge = (xs.at(-1) - (xs.at(-1) - xs[0]) * .07) * 1e3; map.setFilter('towns', ['<=', ['get', 'l'], ['step', ['zoom'], 0, z + 1, 1, z + 2, 2, z + 3, 3, z + 4, 4]]); set('towns', { type: 'FeatureCollection', features: t[st].map(([n, x, y, l], k) => x > edge ? point('u:' + n, x / 1e3, y / 1e3, { l, k, e: 1 }) : point('t:' + n, x / 1e3, y / 1e3, { l, k })) }) }).catch(() => 0)
+  load('data/towns.json').then(t => { if (near !== st) return; const z = Math.floor(home.zoom), xs = home.few.map(p => p.lng).filter(x => x < 0).sort((a, b) => a - b), edge = (xs.at(-1) - (xs.at(-1) - xs[0]) * .1) * 1e3; map.setFilter('towns', ['<=', ['get', 'l'], ['step', ['zoom'], 0, z + 1, 1, z + 2, 2, z + 3, 3, z + 4, 4]]); set('towns', { type: 'FeatureCollection', features: t[st].map(([n, x, y, l], k) => x > edge ? point('u:' + n, x / 1e3, y / 1e3, { l, k, e: 1 }) : point('t:' + n, x / 1e3, y / 1e3, { l, k })) }) }).catch(() => 0)
   counties ??= await load('data/counties.json'); if (near !== st) return; const f = Object.keys(FIPS).find(k => FIPS[k] === st); set('cnames', { type: 'FeatureCollection', features: counties.objects.counties.geometries.filter(g => String(g.id).padStart(5, '0').startsWith(f)).map(g => { const at = spot(feature(counties, g).geometry); return at && point('c:' + g.properties.name, ...at) }).filter(Boolean) })
 }
 // How high is the land under the pointer?
 let last = 0
 async function here(p) {
   const me = ++last, z = Math.max(5, Math.min(now === 'VA' ? 10 : 11, Math.floor(map.getZoom()))), { lng, lat } = map.unproject([p.x, p.y]), n = 2 ** z, x = (lng + 180) / 360 * n, y = (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n
-  await new Promise(r => setTimeout(r, 60)); if (me !== last) return; const h = await ask({ url: where(`${z}-${Math.floor(x)}-${Math.floor(y)}`), at: [Math.floor(x % 1 * 512), Math.floor(y % 1 * 512)] }).catch(() => null); if (me === last) $('alt').textContent = h === null ? '' : `${Math.max(0, Math.round(h)).toLocaleString('en-US')} ft here \u00B7 `
+  await new Promise(r => setTimeout(r, 60)); if (me !== last) return; const h = await ask({ url: where(`${z}-${Math.floor(x)}-${Math.floor(y)}`), at: [Math.floor(x % 1 * 512), Math.floor(y % 1 * 512)] }).catch(() => null); if (me === last && h >= 5700 && now === 'VA') dispatchEvent(new Event('peak')); if (me === last) $('alt').textContent = h === null ? '' : `${Math.max(0, Math.round(h)).toLocaleString('en-US')} ft here \u00B7 `
 }
 export const topo = () => { S.set.topo = S.set.topo ? 0 : 1; keep(); look() }
 let pale = false; export const faint = v => { if (pale !== v) { pale = v; if (map) look() } }
 export const picture = () => new Promise(r => { map.once('render', () => map.getCanvas().toBlob(r, 'image/png')); map.triggerRepaint() })
+export async function sharp() {   // the same picture with more detail, for one that will be enlarged
+  const was = map.getPixelRatio(), k = Math.min(3, Math.max(was, 2.4)); if (k - was < .3) return picture()
+  try { map.setPixelRatio(k); await new Promise(r => { const t = setTimeout(r, 6000); map.once('idle', () => { clearTimeout(t); r() }) }); return await picture() } finally { map.setPixelRatio(was) }
+}
 export const height = ([x, y]) => map.queryTerrainElevation?.([x, y])
 
 // ---- the flight over Virginia ----
@@ -178,6 +195,7 @@ const STOPS = [['The Eastern Shore', 37.27, -75.98, 9.4, 250], ['Hampton Roads',
 let flight = 0
 export function stopFlight() { if (flight) { flight = 0; map.stop(); $('says').style.opacity = 0 } }
 export async function fly(say) {
+  dispatchEvent(new Event('flown'))
   const me = flight = Date.now(), was = three; if (!three) { three = true; $('m3d').setAttribute('aria-pressed', true); $('tilt').hidden = false; map.setTerrain({ source: 'dem', exaggeration: S.set.height }) }
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches
   for (const [name, y, x, z, bearing] of STOPS) { if (flight !== me) return; say(name, true); const o = { center: [x, y], zoom: z, bearing, pitch: 66 }; calm ? map.jumpTo(o) : map.easeTo({ ...o, duration: 7000, easing: t => t * t * (3 - 2 * t) }); await new Promise(r => setTimeout(r, calm ? 3500 : 7600)) }
