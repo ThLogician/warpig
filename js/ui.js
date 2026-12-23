@@ -8,16 +8,17 @@ const menu = $('menu'), touching = new Set(); let owner = null, timer, early = f
 export function shut() { if (owner && menu.contains(document.activeElement)) owner.focus?.(); if (owner) owner.setAttribute('aria-expanded', 'false'); owner = null; menu.hidden = true }
 // rows: { t, s?, on?, off?, cut?, go }  or  { html, bind }
 export const enter = () => menu.querySelector('button:not(:disabled),input')?.focus()   // for a menu opened from the keyboard
-export function open(btn, rows) {
-  shut(); clearTimeout(timer); early = touching.size > 0; owner = btn; btn.setAttribute('aria-expanded', 'true'); menu.textContent = ''
+let side = false; export const again = rows => open(owner, rows, side)   // the same menu, with fresh rows
+export function open(btn, rows, beside = false) {
+  shut(); side = beside; clearTimeout(timer); early = touching.size > 0; owner = btn; btn.setAttribute('aria-expanded', 'true'); menu.textContent = ''
   for (const r of rows) {
     let e
     if (r.html) { e = document.createElement(r.tag ?? 'label'); e.innerHTML = r.html; r.bind?.(e) }
-    else { e = document.createElement('button'); e.setAttribute('role', 'menuitemradio'); e.setAttribute('aria-checked', !!r.on); e.disabled = !!r.off; e.innerHTML = `<span>${esc(r.t)}</span>${r.s != null ? `<small>${esc(r.s)}</small>` : ''}`; e.onclick = ev => { r.go(ev); if (!r.stay) shut() } }
+    else { e = document.createElement('button'); e.setAttribute('role', 'menuitemradio'); e.setAttribute('aria-checked', !!r.on); e.disabled = !!r.off; e.innerHTML = `<span>${r.i ? `<em aria-hidden="true">${r.i}</em>` : ''}${esc(r.t)}</span>${r.s != null ? `<small>${esc(r.s)}</small>` : ''}`; e.onclick = ev => { r.go(ev); if (!r.stay) shut() } }
     if (r.cut) e.classList.add('cut'); menu.append(e)
   }
   menu.hidden = false; const b = btn.getBoundingClientRect(), m = menu.getBoundingClientRect()
-  menu.style.left = `${Math.max(4, Math.min(b.left, innerWidth - m.width - 4))}px`; menu.style.top = `${Math.max(4, Math.min(b.bottom, innerHeight - m.height - 8))}px`
+  menu.style.left = `${Math.max(4, Math.min(side ? b.right + 2 : b.left, innerWidth - m.width - 4))}px`; menu.style.top = `${Math.max(4, Math.min(side ? b.top : b.bottom, innerHeight - m.height - 8))}px`
 }
 // Opens under a mouse at once. By touch the first tap opens it, and tapping again steps to the next choice.
 export function menuButton(btn, rows, step) {

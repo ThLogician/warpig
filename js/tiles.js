@@ -1,7 +1,9 @@
 // The map worker. Opens a state's packed shapes and cuts them into map tiles on request: precincts, census blocks and district lines.
 import { prime, open } from './pack.js'
-import { trace, sorted, chain, startOf, endOf } from './shape.js'
-const BASE = new URL('../data/', import.meta.url), EXT = 4096, FINE = 12, once = f => { let p; return () => p ??= f().catch(e => { p = null; throw e }) }
+import { trace, sorted, chain, startOf, endOf, locator } from './shape.js'
+import { Out, EXT, layer, tagged, zig } from './mvt.js'
+import { tile as buildings, write } from './houses.js'
+const BASE = new URL('../data/', import.meta.url), FINE = 12, once = f => { let p; return () => p ??= f().catch(e => { p = null; throw e }) }
 const bytes = async path => { const r = await fetch(new URL(path, BASE)); if (!r.ok) throw Error(`${path} ${r.status}`); return new Uint8Array(await r.arrayBuffer()) }
 const odds = once(async () => prime(new Uint8Array(await new Response(new Blob([await bytes('odds.bin')]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())))
 
@@ -49,18 +51,10 @@ function plan(t) {   // map position of every point, and how much it matters: fa
   return boxes(t)
 }
 
-// ---- writing tiles (Mapbox Vector Tile format) ----
-class Out {
-  constructor(n = 65536) { this.b = new Uint8Array(n); this.n = 0 }
-  room(k) { if (this.n + k > this.b.length) { const b = new Uint8Array(Math.max(this.b.length * 2, this.n + k)); b.set(this.b.subarray(0, this.n)); this.b = b } }
-  int(v) { this.room(6); while (v > 127) { this.b[this.n++] = v % 128 | 128; v = Math.floor(v / 128) } this.b[this.n++] = v }
-  text(tag, s) { this.int(tag << 3 | 2); this.int(s.length); this.room(s.length); for (let i = 0; i < s.length; i++) this.b[this.n++] = s.charCodeAt(i) }
-  part(tag, o) { this.int(tag << 3 | 2); this.int(o.n); this.room(o.n); this.b.set(o.b.subarray(0, o.n), this.n); this.n += o.n }
-}
+// ---- cutting shapes to a tile ----
 let cmd = new Uint32Array(1 << 16), cn = 0, px = 0, py = 0
-const say = v => { if (cn === cmd.length) { const c = new Uint32Array(cn * 2); c.set(cmd); cmd = c } cmd[cn++] = v }, zig = v => v < 0 ? -v * 2 - 1 : v * 2
+const say = v => { if (cn === cmd.length) { const c = new Uint32Array(cn * 2); c.set(cmd); cmd = c } cmd[cn++] = v }
 const feature = (layer, id, type) => { const g = new Out(cn * 2 + 8), f = new Out(cn * 2 + 32); for (let i = 0; i < cn; i++) g.int(cmd[i]); if (id >= 0) { f.int(8); f.int(id) } f.int(24); f.int(type); f.part(4, g); layer.part(2, f) }
-const layer = (tile, name, body) => { if (!body.n) return; const l = new Out(body.n + 64); l.int(120); l.int(2); l.text(1, name); l.room(body.n); l.b.set(body.b.subarray(0, body.n), l.n); l.n += body.n; l.int(40); l.int(EXT); tile.part(3, l) }
 let A = new Float64Array(1 << 14), B = new Float64Array(1 << 14), an = 0
 const push = (x, y) => { if (an + 2 > A.length) { const c = new Float64Array(A.length * 2); c.set(A); A = c } A[an++] = x; A[an++] = y }
 const BUF = 80, LO = -BUF, HI = EXT + BUF
@@ -105,7 +99,9 @@ function faces(body, t, v, id, pick) { for (let f = 0; f < t.n; f++) if (meets(t
 function lines(body, t, v, pick) { cn = px = py = 0; const nA = t.right.length; for (let a = 0; a < nA; a++) if (meets(t.ab, a * 4, v.q) && pick(a)) { line(t, [a], v.k, v.dx, v.dy, v.tol) } if (cn) feature(body, -1, 2) }
 
 // ---- the three kinds of tile ----
-const near = async (s, v) => { const g = await ground(s), l = []; g.box.forEach((b, c) => { if (b[0] <= v.q[2] && b[2] >= v.q[0] && b[1] <= v.q[3] && b[3] >= v.q[1]) l.push(c) }); return Promise.all(l.map(async c => [c, await chunk(s, c).catch(() => null)])) }
+// A tile is drawn with whatever has arrived. When a file didn't, that's counted, and the page asks for the tile again a little later.
+let lapses = 0; const some = (s, c) => chunk(s, c).catch(() => { lapses++; return null })
+const near = async (s, v) => { const g = await ground(s), l = []; g.box.forEach((b, c) => { if (b[0] <= v.q[2] && b[2] >= v.q[0] && b[1] <= v.q[3] && b[3] >= v.q[1]) l.push(c) }); return Promise.all(l.map(async c => [c, await some(s, c)])) }
 async function units(s, z, x, y) {   // precincts, with their borders sorted into plain ones, county lines and town limits
   const v = frame(z, x, y), out = new Out(), p = new Out(), l = new Out(), c = new Out(), t = new Out(), g = await ground(s)
   if (z < FINE) {
@@ -125,7 +121,7 @@ async function blocks(s, z, x, y) {
 // Who is in which district: precincts by D, and the split ones block by block
 const who = (s, g) => { const D = s.d, of = (u, k) => { const o = s.split.get(u); return o ? o.d[k - g.first[u]] : D[u] }; return { of, at: (m, f) => of(m.units[m.unit[f]], no(m, f)), side: (m, a, l) => { const f = l ? m.left[a] : m.right[a]; return f >= 0 ? of(m.units[m.unit[f]], no(m, f)) : f === -1 ? -1 : of(g.of(-2 - f), -2 - f) } } }
 async function cuts(s, v, g) {   // files with a split precinct in this tile
-  if (!s.split.size) return []; const b = await s.base(), files = new Set(), small = new Set(); for (const u of s.split.keys()) if (meets(b.fb, u * 4, v.q)) { const f = s.from.get(u); f ? small.add(f) : files.add(g.file[u]) } for (const f of small) if (!f.mx) plan(f); return [...small, ...(await Promise.all([...files].map(c => chunk(s, c).catch(() => null)))).filter(Boolean)]
+  if (!s.split.size) return []; const b = await s.base(), files = new Set(), small = new Set(); for (const u of s.split.keys()) if (meets(b.fb, u * 4, v.q)) { const f = s.from.get(u); f ? small.add(f) : files.add(g.file[u]) } for (const f of small) if (!f.mx) plan(f); return [...small, ...(await Promise.all([...files].map(c => some(s, c)))).filter(Boolean)]
 }
 const owns = (s, m) => u => { if (!s.split.has(u)) return false; const f = s.from.get(u); return m.glob ? f === m : !f }   // each split precinct is drawn from one file only
 async function districts(s, z, x, y) {   // the lines between districts
@@ -148,10 +144,36 @@ async function seats(s, z, x, y) {   // the districts themselves, for coloring: 
   layer(out, 'a', body); return out
 }
 
+// ---- people and buildings ----
+function spots(t) {   // inside every block, the widest level stretch: where its number goes, and how far in he has to be for it to fit
+  if (t.lab) return t.lab; const L = t.lab = new Float64Array(t.n * 3), xs = []
+  for (let f = 0; f < t.n; f++) {
+    const y0 = t.fb[f * 4 + 1], y1 = t.fb[f * 4 + 3]; let top = 0, wide = 0; for (const k of [.5, .36, .64, .22, .78]) {
+      const Y = y0 + (y1 - y0) * k; xs.length = 0; for (let q = t.ring[t.face[f]]; q < t.ring[t.face[f + 1]]; q++) { const v = t.ref[q], d = v < 0 ? -1 : 1; for (let i = startOf(t, v), e = endOf(t, v); i !== e; i += d) { const a = t.my[i], b = t.my[i + d]; if (a > Y !== b > Y) xs.push(t.mx[i] + (Y - a) / (b - a) * (t.mx[i + d] - t.mx[i])) } }
+      xs.sort((a, b) => a - b); for (let j = 0; j + 1 < xs.length; j += 2) { const w = xs[j + 1] - xs[j], s = w * (k === .5 ? 1.2 : 1); if (s > top) { top = s; wide = w; L[f * 3] = (xs[j] + xs[j + 1]) / 2; L[f * 3 + 1] = Y } }
+    }
+    L[f * 3 + 2] = wide ? Math.max(Math.log2((String(t.people[f * 14]).length * 7 + 7) / 512 / wide), Math.log2(15 / 512 / (y1 - y0))) : 99
+  }
+  return L
+}
+async function counts(s, z, x, y) {   // how many people live in each block, one point apiece
+  const v = frame(z, x, y), out = new Out(), body = new Out(), vals = new Map(), S = 2 ** z; if (z < FINE) return out
+  for (const [, m] of await near(s, v)) if (m) { const L = spots(m); for (let f = 0; f < m.n; f++) { const px = (L[f * 3] * S - x) * EXT, py = (L[f * 3 + 1] * S - y) * EXT, fit = L[f * 3 + 2]; if (m.water[f] || fit > 21 || px < 0 || py < 0 || px >= EXT || py >= EXT || z < 14 && fit > z + 1.2) continue; const g = new Out(16), o = new Out(48); g.int(9); g.int(Math.round(px) * 2); g.int(Math.round(py) * 2); o.int(8); o.int(m.first + f); o.part(2, tagged(vals, [m.people[f * 14], Math.max(0, Math.round(fit * 10))])); o.int(24); o.int(1); o.part(4, g); body.part(2, o) } }
+  layer(out, 'n', body, ['n', 'z'], vals); return out
+}
+// Buildings, each tagged with the precinct it stands in. kind k: also its block, and in split precincts the block's district colors it. kind j: the block always does
+async function homes(s, z, x, y, kind) {
+  const n = 2 ** (14 - z), got = await Promise.allSettled(Array.from({ length: n * n }, (_, i) => buildings(x * n + i % n, y * n + Math.floor(i / n)))); if (got.every(r => r.status === 'rejected')) throw got[0].reason; if (got.some(r => r.status === 'rejected')) lapses++
+  const parts = got.flatMap((r, i) => r.status === 'fulfilled' && r.value.n ? [[r.value, i % n * EXT, Math.floor(i / n) * EXT, 1 / n]] : []); if (!parts.length) return new Out()
+  const b = await s.base(), list = []; b.find ??= locator(b); if (kind !== 'h') { const g = await ground(s); for (const [c, m] of await near(s, frame(z, x, y))) if (m) { m.find ??= locator(m); list.push([g.box[c], m]) } }
+  const owner = (mx, my) => { const lng = (mx - .5) * 360, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180 / Math.PI; for (const [q, m] of list) if (mx >= q[0] && mx <= q[2] && my >= q[1] && my <= q[3]) { const f = m.find(lng, lat); if (f >= 0) return [m.units[m.unit[f]], m.first + f] } const u = b.find(lng, lat); return u >= 0 ? [u, -1] : null }
+  return write(z, x, y, parts, owner, kind === 'j' ? () => true : kind === 'k' ? u => s.split.has(u) : () => false)
+}
+
 // ---- requests from the page ----
 const copy = (t, own) => { const o = {}, move = []; for (const k of ['off', 'x', 'y', 'right', 'left', 'face', 'ring', 'ref', 'tract', 'block', 'place', 'water', 'people', 'unit']) if (t[k]) { o[k] = own ? t[k] : t[k].slice(); move.push(o[k].buffer) } o.n = t.n; if (t.first !== undefined) { o.first = t.first; o.units = t.units } return [o, move] }
 const DO = {
-  async tile({ kind, st, z, x, y }) { if (!/^[A-Z]{2}$/.test(st)) return [new ArrayBuffer(0)]; const o = await { u: units, b: blocks, d: districts, a: seats }[kind](state(st), z, x, y), b = o.b.slice(0, o.n).buffer; return [b, [b]] },
+  async tile({ kind, st, z, x, y }) { if (!/^[A-Z]{2}$/.test(st)) return [new ArrayBuffer(0)]; const was = lapses, o = await { u: units, b: blocks, d: districts, a: seats, n: counts, h: homes, k: homes, j: homes }[kind](state(st), z, x, y, kind), b = o.b.slice(0, o.n).buffer; return [b, [b], lapses > was] },
   async base({ st }) { return copy(await state(st).base()) },
   async index({ st }) { return [await state(st).index()] },
   async chunk({ st, c, soon }) { const s = state(st); return soon || s.chunks.has(c) ? copy(await chunk(s, c)) : copy(await read(s, c), true) },
@@ -160,4 +182,4 @@ const DO = {
   async place({ st, place }) { state(st).place = place; return [0] },
   async assign({ st, d, split }) { const s = state(st); s.d = d; s.split = new Map(split.map(o => [o.u, o])); s.chain = null; s.chains = new Map(); s.turn++; return [0] },
 }
-onmessage = async ({ data: q }) => { try { const [out, move] = await DO[q.do](q); postMessage({ id: q.id, out }, move ?? []) } catch (e) { postMessage({ id: q.id, bad: String(e?.message ?? e) }) } }
+onmessage = async ({ data: q }) => { try { const [out, move, short] = await DO[q.do](q); postMessage({ id: q.id, out, short }, move ?? []) } catch (e) { postMessage({ id: q.id, bad: String(e?.message ?? e) }) } }

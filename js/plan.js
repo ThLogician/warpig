@@ -1,5 +1,5 @@
 // A state's precincts and one map drawn on them: people, votes, borders and scores. No screen code in here.
-import { load, shapes } from './model.js'
+import { S, load, shapes } from './model.js'
 import { areas } from './pack.js'
 import { locator, shapeOf, boxOf, lineAt, around } from './shape.js'
 import { blocks } from './blocks.js'
@@ -11,6 +11,7 @@ const SETS = new Map()
 export async function land(st) {
   if (SETS.has(st)) return SETS.get(st)
   const [u, t] = await Promise.all([load(`data/units/${st}.json`), shapes(st)]), n = u.n, find = locator(t)
+  if (!u.told) { u.told = 1; const code = u.counties.map(() => 0); u.county.forEach((c, i) => { code[c] ||= +u.ids[i].slice(2, 5) }); u.counties = u.counties.map((c, i, l) => ({ '02063': 'Chugach', '02066': 'Copper River' })[c] ?? (code[i] >= 500 && l.indexOf(c) !== l.lastIndexOf(c) ? `${c} City` : c)) }   // Richmond the city, and Richmond the county
   const inBox = (x0, y0, x1, y1) => { const o = []; for (let i = 0; i < n; i++) { const x = u.xy[i * 2] / 1e4, y = u.xy[i * 2 + 1] / 1e4; if (x >= x0 && x <= x1 && y >= y0 && y <= y1) o.push(i) } return o }
   const near = Array.from({ length: n }, () => []); u.near.forEach((l, i) => { for (const j of l) { near[i].push(j); near[j].push(i) } })
   const edge = new Uint8Array(n); for (let i = 0; i < u.borders.length; i += 3) if (u.borders[i + 1] < 0) edge[u.borders[i]] = 1
@@ -19,7 +20,7 @@ export async function land(st) {
   const city = unrle(u.city), byCity = [[], ...u.cities.map(() => [])]; city.forEach((c, i) => byCity[c].push(i))
   let rims; const rim = i => { if (!rims) { rims = Array.from({ length: n }, () => []); const b = u.borders; for (let k = 0; k < b.length; k += 3) { rims[b[k]].push([b[k + 1], b[k + 2]]); if (b[k + 1] >= 0) rims[b[k + 1]].push([b[k], b[k + 2]]) } } return rims[i] }   // each neighbor, and how long the shared border is
   const L = { st, u, n, t, isle, city, byCity, rim, find: (x, y) => Math.max(-1, find(x, y)), inBox, near, edge, byCounty, total: u.pop[0].reduce((a, b) => a + b, 0), at: i => [u.xy[i * 2] / 1e4, u.xy[i * 2 + 1] / 1e4], index: new Map(u.ids.map((k, i) => [k, i])), shape: i => shapeOf(t, i), box: (i, b) => boxOf(t, i, b) }
-  SETS.set(st, L); if (SETS.size > 3) SETS.delete(SETS.keys().next().value)
+  if (S.set.hub) await newer(L).catch(() => 0); SETS.set(st, L); if (SETS.size > 3) SETS.delete(SETS.keys().next().value)
   return L
 }
 export const lineOf = (L, keep) => { const c = [], { right, left } = L.t; for (let a = 0; a < right.length; a++) if (keep(right[a], left[a])) c.push(lineAt(L.t, [a])); return { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: c } } }
@@ -142,6 +143,12 @@ export class Plan {   // seats: how many members each district elects, for the f
 export const lean = ([a, b, c, d]) => a + b && c + d ? (a / (a + b) + c / (c + d)) * 50 - 51.54 : null
 export const pviText = v => v === null || v === undefined ? '\u2013' : Math.abs(v) < .5 ? 'Even' : `${v > 0 ? 'D' : 'R'}+${Math.round(Math.abs(v))}`
 const parts = k => k.slice(4).split('+')
+// Votes from 2022 on sit in files of their own, with their own terms (see hub.js). recent: is this one of them, or a blend with one in it?
+export const recent = k => typeof k === 'string' && (k.startsWith('mix:') ? parts(k) : [k]).some(x => /^(\d\d-)?2[2-9]_/.test(x))
+export async function newer(L) { if (L.newer) return; const r = await load(`data/recent/${L.st}.json`); if (r.n !== L.n) throw Error('these do not match'); Object.assign(L.u.votes, r.votes); L.newer = true }
+// Newest first, blends ahead of single races, and the big offices ahead of the rest
+const RANK = ['COMP', 'PRES', 'SEN', 'GOV', 'CONG']
+export const inOrder = l => { const y = k => +k.split('_')[0].slice(-2), r = k => { const i = RANK.indexOf(k.split('_').slice(1).join('_')); return i < 0 ? 9 : i }; return l.map((k, i) => [k, i]).sort(([a, i], [b, j]) => y(b) - y(a) || r(a) - r(b) || i - j).map(x => x[0]) }
 export const hasVote = (L, k) => typeof k === 'string' && (k.startsWith('mix:') ? parts(k).every(x => L.u.votes[x]) : !!L.u.votes[k])
 export const pickVote = L => ['16-20_COMP', '20_PRES'].find(k => L.u.votes[k]) ?? Object.keys(L.u.votes)[0]
 const moved = new Map()
@@ -154,7 +161,7 @@ export function votesOf(L, key, shift) {
   const v = key.startsWith('mix:') ? mixed(L, key) : L.u.votes[key]; if (!shift) return v
   const k = L.st + key + shift; if (!moved.has(k)) { if (moved.size > 8) moved.clear(); const a = v[0].map((d, i) => { const t = d + v[1][i]; return t ? Math.max(0, Math.min(t, d + t * shift / 200)) : 0 }); moved.set(k, [a, v[0].map((d, i) => d + v[1][i] - a[i]), v[2]]) } return moved.get(k)
 }
-const OFFICE = { PRES: 'President', SEN: 'US Senate', GOV: 'Governor', LTG: 'Lt. Governor', AG: 'Attorney General', CONG: 'US House', COMP: 'blend', SOS: 'Secretary of State', TREAS: 'Treasurer', AUD: 'Auditor', SEN_ROFF: 'US Senate runoff', SEN_SPEC: 'US Senate special' }
+const OFFICE = { PRES: 'President', SEN: 'US Senate', GOV: 'Governor', LTG: 'Lt. Governor', AG: 'Attorney General', CONG: 'US House', COMP: 'blend', SOS: 'Secretary of State', TREAS: 'Treasurer', AUD: 'Auditor', SEN_ROFF: 'US Senate runoff', SEN_SPEC: 'US Senate special', AG_ROFF: 'Attorney General runoff', CMPTR: 'Comptroller', PUBLND: 'Lands Commissioner', SCC: 'Chief Justice', ...Object.fromEntries([1, 2, 3, 5, 6].map(n => ['SC' + n, `Supreme Court ${n}`])) }
 export const voteParts = k => k.startsWith('mix:') ? parts(k).map(voteName).join(', ') : ''
 export const voteName = k => { if (k.startsWith('mix:')) return `Your blend of ${parts(k).length}`; const [y, ...r] = k.split('_'), o = r.join('_'); return o === 'COMP' ? `20${y.replace('-', '\u201320')} blend` : `20${y} ${OFFICE[o] ?? r.join(' ').toLowerCase()}` }
 export { Score }

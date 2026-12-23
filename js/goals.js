@@ -68,7 +68,7 @@ export const GOALS = {
 const cube = f => { const v = .5 + lean(f.p.L, f.p.L.u.votes[MIX] ? MIX : PRES) / 200; return v ** 3 / (v ** 3 + (1 - v) ** 3) * 100 }
 const flips = (f, a, b) => { const x = f.m(a), y = f.m(b); return x.filter((v, i) => v > 0 !== y[i] > 0).length }
 const holding = f => { const t = f.p.t.slice(1); return f.m().filter((_, k) => f.o.set.some(i => t[k].counties[i] > 0)) }
-export const racesOf = L => Object.keys(L.u.votes).filter(k => !/COMP|ROFF|SPEC/.test(k) && +k.slice(0, 2) >= 12)
+export const racesOf = L => Object.keys(L.u.votes).filter(k => !/COMP|ROFF|SPEC/.test(k) && +k.slice(0, 2) >= 12 && +k.slice(0, 2) < 22)   // the newer votes aren't for games
 const ruled = f => racesOf(f.p.L).filter(k => { const s = lean(f.p.L, k), m = f.m(k), d = m.filter(x => x > 0).length, r = m.filter(x => x < 0).length; return s > 0 ? d > r : r > d }).length
 export const met = (g, f) => GOALS[g[0]][0](f, ...g.slice(1))
 export const read = (g, w) => GOALS[g[0]][1](...g.slice(1), w)

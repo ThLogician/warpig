@@ -2,7 +2,8 @@
 import { S, STATES, load } from './model.js'
 import { $, esc, note } from './ui.js'
 import { go, startDraw, drawPart } from './app.js'
-import { land, Plan, unrle, recut, plain } from './plan.js'
+import { land, Plan, unrle, recut, plain, recent } from './plan.js'
+import { CREDIT } from './hub.js'
 import { KIND, NCSL, SCHOOL, rules, check, STATES_WITH } from './rules.js'
 const LEVELS = [['congress', 'Congress'], ['upper', 'State Senate'], ['lower', 'State House']], MARK = { yes: ['\u2713', 'Met'], no: ['\u2717', 'Not met'], ok: ['\u2022', 'Measured'], look: ['!', 'Worth a look'], ask: ['?', 'Needs a person'] }
 const WORDS = { LA: ['parish', 'parishes'], AK: ['borough', 'boroughs'], VA: ['county or city', 'counties and cities'] }, words = (st, title) => { const [county, counties] = WORDS[st] ?? ['county', 'counties']; return { state: STATES[st], county, counties, title } }
@@ -20,7 +21,7 @@ export async function open() {
   const dr = await drawPart(), st = S.st, level = S.draw.level === 'other' ? 'congress' : S.draw.level, r = about(st, level); if (dock) dr.onChange.delete(dock)
   const show = () => {
     if (!S.draw) return; const c = check(dr.P, dr.real?.plan, st, level, words(st, dr.title)), at = $('note').scrollTop
-    const n = note(`<div class="gh"><h2>${STATES[st]}\u2019s rules</h2><button data-x aria-label="Close">\u2715</button></div><p class="dim">${levelName(st, level)}: ${tally(c)}</p><ul class="law">${c.rows.map(row).join('')}</ul>${extra(st, r)}${sources(st, r)}<div class="row"><button data-all>All 50 States</button></div>`, n => { n.onclick = e => { if (e.target.closest('[data-x]')) { dr.onChange.delete(dock); dock = null; note(null) } else if (e.target.closest('[data-all]')) book(st, 'all') } }); n.scrollTop = at
+    const n = note(`<div class="gh"><h2>${STATES[st]}\u2019s rules</h2><button data-x aria-label="Close">\u2715</button></div><p class="dim">${levelName(st, level)}: ${tally(c)}</p><ul class="law">${c.rows.map(row).join('')}</ul>${extra(st, r)}${sources(st, r)}${recent(dr.P.vote) ? `<p class="dim">${CREDIT.study}</p>` : ''}<div class="row"><button data-all>All 50 States</button></div>`, n => { n.onclick = e => { if (e.target.closest('[data-x]')) { dr.onChange.delete(dock); dock = null; note(null) } else if (e.target.closest('[data-all]')) book(st, 'all') } }); n.scrollTop = at
   }
   dock = () => { if ($('note').hidden || !$('note').querySelector('.law')) { dr.onChange.delete(dock); dock = null; return } clearTimeout(soon); soon = setTimeout(show, 120) }; dr.onChange.add(dock); dr.onStop.push(() => { dr.onChange.delete(dock); dock = null }); show()
 }
