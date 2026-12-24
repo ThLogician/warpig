@@ -5,7 +5,8 @@ export const num = n => Math.round(n).toLocaleString('en-US')
 export const pct = (n, d = 1) => `${n.toFixed(d)}%`
 export const signed = (n, d = 1) => Math.abs(n) < .5 * 10 ** -d ? (0).toFixed(d) : `${n < 0 ? '\u2212' : '+'}${Math.abs(n).toFixed(d)}`
 const menu = $('menu'), touching = new Set(); let owner = null, timer, early = false
-export function shut() { if (owner && menu.contains(document.activeElement)) owner.focus?.(); if (owner) owner.setAttribute('aria-expanded', 'false'); owner = null; menu.hidden = true }
+export function shut() { const at = document.activeElement; if (owner && menu.contains(at)) at.matches(':focus-visible') ? owner.focus?.() : at.blur();   // back to its button for the keyboard. After a click, keys are for the map again
+  if (owner) owner.setAttribute('aria-expanded', 'false'); owner = null; menu.hidden = true }
 // rows: { t, s?, on?, off?, cut?, go }  or  { html, bind }
 export const enter = () => menu.querySelector('button:not(:disabled),input')?.focus()   // for a menu opened from the keyboard
 let side = false; export const again = rows => open(owner, rows, side)   // the same menu, with fresh rows
@@ -28,7 +29,7 @@ export function menuButton(btn, rows, step) {
   btn.addEventListener('click', e => { const was = owner === btn; if (e.pointerType === 'mouse' || was) { if (step) { step(e); if (was || e.pointerType === 'mouse') open(btn, rows()) } else was && e.pointerType !== 'mouse' ? shut() : open(btn, rows()) } else open(btn, rows()); if (e.detail === 0 && owner === btn) enter() })
 }
 menu.addEventListener('keydown', e => { const k = { ArrowDown: 1, ArrowUp: -1 }[e.key], l = [...menu.querySelectorAll('button:not(:disabled),input')], i = l.indexOf(document.activeElement); if (!k || document.activeElement.type === 'range') return; e.preventDefault(); e.stopPropagation(); l[(i + k + l.length) % l.length]?.focus() })
-const later = () => { timer = setTimeout(() => { if (!menu.contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') shut() }, 180) }
+export const later = () => { timer = setTimeout(() => { if (!menu.contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') shut() }, 180) }
 menu.addEventListener('pointerenter', () => clearTimeout(timer)); menu.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') later() })
 // A menu that opens under a pressed finger ignores that finger lifting. And a tap outside an open menu only closes it: it never paints the map underneath.
 addEventListener('pointerdown', e => { early = false; if (e.pointerType !== 'mouse') touching.add(e.pointerId); if (owner && !menu.contains(e.target) && !owner.contains(e.target)) { shut(); if ($('map').contains(e.target)) e.stopPropagation() } }, true)

@@ -1,0 +1,179 @@
+// Election results for every office: what's on screen, how it's counted and colored, and his own changes to it. No page code in here.
+import { S, STATES, SHADE, TOSS, TIE, OFF, group, dayOf, load, keep, cmpWas, charts } from './model.js'
+export const OFFICE = { P: 'President', S: 'Senate', G: 'Governor', H: 'House' }, ORDER = ['P', 'S', 'G', 'H']   // the order T steps through
+const each = (a, b, by) => Array.from({ length: Math.floor((b - a) / by) + 1 }, (_, i) => a + i * by)
+const ALL = { P: each(1788, 2024, 4), H: each(1788, 2026, 2), G: each(1914, 2026, 1).filter(y => y !== 1957 && y !== 1961), S: [...each(1914, 2026, 2), 1923, 1933, 1937, 1941, 1949, 1957, 1961, 1975, 1983, 1991, 1993, 2013, 2017].sort((a, b) => a - b) }
+// The years on the slider. Elections between the even years can be left out, as in JacksonJude's Off Cycle Elections
+export const yearsOf = (k = S.k) => (k === 'S' || k === 'G') && !S.set.cycle ? ALL[k].filter(y => y % 2 === 0) : ALL[k]
+export const last = k => ALL[k].at(-1), prior = (k, y) => ALL[k][ALL[k].indexOf(y) - 1], nearest = (k, y) => { const l = yearsOf(k); return l.findLast(x => x <= y) ?? l[0] }
+export const congress = y => (y - 1786) / 2
+export const PLACES = { ...STATES, DC: 'District of Columbia' }
+// Land that was part of another state at the time votes with it: Maine with Massachusetts, West Virginia with Virginia
+export const within = (st, y) => st === 'WV' && y < 1863 ? 'VA' : st === 'ME' && y < 1820 ? 'MA' : st === 'KY' && y < 1792 ? 'VA' : st
+
+// ---- parties: name, its people, and the color its five shades are made from ----
+export const PARTY = {
+  D: ['Democratic', 'Democrats'], R: ['Republican', 'Republicans'], F: ['Federalist', 'Federalists', '#b0581e'], AF: ['Anti-Federalist', 'Anti-Federalists', '#1f7a4d'], DR: ['Democratic-Republican', 'Democratic-Republicans', '#1f7a4d'], NR: ['National Republican', 'National Republicans', '#b8741a'], W: ['Whig', 'Whigs', '#a48b16'],
+  DRJ: ['Jackson', 'Jackson\u2019s supporters', '#1f5fa8'], DRA: ['Adams', 'Adams\u2019s supporters', '#b8741a'], DRC: ['Crawford', 'Crawford\u2019s supporters', '#1f7a4d'], DRK: ['Clay', 'Clay\u2019s supporters', '#7d3c98'], AM: ['Anti-Masonic', 'Anti-Masons', '#7d3c98'], NU: ['Nullifier', 'Nullifiers', '#0e7c86'],
+  KN: ['American (Know Nothing)', 'Know Nothings', '#7a4fb0'], OP: ['Opposition', 'Opposition members', '#a48b16'], CU: ['Constitutional Union', 'Constitutional Unionists', '#87891d'], SD: ['Southern Democratic', 'Southern Democrats', '#2a7f86'], UN: ['Unionist', 'Unionists', '#8e6c2a'], FS: ['Free Soil', 'Free Soilers', '#2f8f5b'], LB: ['Liberty', 'Liberty Party members', '#2f8f5b'],
+  LR: ['Liberal Republican', 'Liberal Republicans', '#c2571a'], CV: ['Conservative', 'Conservatives', '#3d78a8'], RJ: ['Readjuster', 'Readjusters', '#3c8d5a'], GB: ['Greenback', 'Greenbackers', '#2e8b3d'], PO: ['Populist', 'Populists', '#2f8f3e'], SV: ['Silver Republican', 'Silver Republicans', '#77848f'], PG: ['Progressive', 'Progressives', '#2e9e62'], SO: ['Socialist', 'Socialists', '#b03a78'],
+  PB: ['Prohibition', 'Prohibitionists', '#7d5ba6'], FL: ['Farmer-Labor', 'Farmer-Laborites', '#5a9a2f'], AB: ['American Labor', 'American Laborites', '#c2571a'], LO: ['Law and Order', 'Law and Order members', '#8e6c2a'], SR: ['States\u2019 Rights', 'States\u2019 Rights Democrats', '#c58a12'], AI: ['American Independent', 'American Independents', '#c46a12'], RF: ['Reform', 'Reform members', '#6a4fb3'],
+  L: ['Libertarian', 'Libertarians', '#b99a14'], G: ['Green', 'Greens', '#3b9b3b'], I: ['Independent', 'Independents', '#3f8f7b'], U: ['Unpledged', 'Unpledged electors', '#8c7a3a'], O: ['Other', 'Others', '#6c6e74'],
+}
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), mix = (a, b, t) => { const p = rgb(a), q = rgb(b); return '#' + p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, '0')).join('') }
+export const five = c => [mix(c, '#000000', .48), c, mix(c, '#ffffff', .3), mix(c, '#ffffff', .55), mix(mix(c, '#ffffff', .5), '#a9a9ad', .5)]
+export const FIRST = { D: [...SHADE.D], R: [...SHADE.R] }, made = new Map()
+// Five shades for a party: his own if he picked them, then the party's, or gray
+export function tones(p) {
+  if (S.tones[p]) return S.tones[p]; if (SHADE[p]) return SHADE[p]; const own = S.chart?.p?.[p]?.c ?? PARTY[p]?.[2] ?? PARTY.O[2]; if (!made.has(own)) made.set(own, five(own)); return made.get(own)
+}
+export function dye() { for (const p of ['D', 'R']) SHADE[p].splice(0, 5, ...(S.tones[p] ?? FIRST[p])) }   // drawings and precincts use the same two
+// The name on a button, where a long one wouldn't fit. For president it's the candidate, if the party ran only one
+const SHORT = { KN: 'American', CU: 'Const. Union', SD: 'S. Democratic', DR: 'Dem.-Rep.', NR: 'Nat. Rep.', AI: 'Am. Ind.', LR: 'Lib. Rep.', SV: 'Silver Rep.', AB: 'Am. Labor', LO: 'Law and Order' }, faces = new Map()
+export function label(p) {
+  const { k, y, chart } = now(), own = chart?.n?.[p]; if (own) return own; if (k === 'P' && !S.cmp && F['P' + y]) { if (!faces.has(y)) { const m = {}; for (const [s, l] of Object.entries(F['P' + y])) if (s !== '_') for (const r of l) for (const c of r[2]) if (c[3] || r[2].indexOf(c) < 1) (m[c[2]] ??= {})[c[1]] = (m[c[2]][c[1]] ?? 0) + 1; faces.set(y, m) } const l = Object.entries(faces.get(y)[p] ?? {}).sort((a, b) => b[1] - a[1]); if (l.length === 1 && p !== 'O' && p !== 'U') return l[0][0] } return chart?.p?.[p]?.n ?? SHORT[p] ?? party(p)
+}
+export const party = (p, form = 0) => S.chart?.p?.[p]?.n ?? PARTY[p]?.[form] ?? p
+export const leadOf = (w, a) => !w || a === 0 ? 'Tossup' : `${w === 'D' || w === 'R' ? w : party(w)} +${a.toFixed(1)}`
+// Who stands where on the ring: Democrats and their forerunners from the left, Republicans and theirs from the right, everyone else between
+const SIDE = 'D DR DRJ AF SD NU FS LB PO GB PG FL AB SO G I U O PB LO RJ L SR AI RF SV LR UN CU KN AM OP CV DRK DRC W DRA NR F R'.split(' ')
+export const rank = p => { const i = SIDE.indexOf(p); return i < 0 ? 17.5 : i }
+
+// ---- files: one small one for each office and year ----
+const F = {}, coming = new Map(), stale = new Map()
+export const got1 = k => !!F[k], file = (k, y) => F[k + y]
+export const need = (...ks) => Promise.all([...new Set(ks)].filter(k => k && ALL[k[0]]?.includes(+k.slice(1)) && !F[k]).map(k => { if (!coming.has(k)) coming.set(k, load(`data/votes/${k}.json`).then(j => { F[k] = j }).finally(() => coming.delete(k))); return coming.get(k) }))
+// A map of results: one election as it happened, or one he changed, which starts from an election. As text: H2024, or # and the map's id
+export const now = () => S.src === 'mine' && S.chart ? { k: S.chart.k, y: S.chart.y, chart: S.chart } : { k: S.k, y: S.year }
+const other = () => !S.cmp ? null : S.cmp[0] === '#' ? S.cmpc && { k: S.cmpc.k, y: S.cmpc.y, chart: S.cmpc } : { k: S.cmp[0], y: +S.cmp.slice(1) }
+export const against = other, tag = r => r.chart ? '#' + r.chart.id : r.k + r.y, title = (r, short) => r.chart ? r.chart.name : short && r.k === S.k ? String(r.y) : `${OFFICE[r.k]} ${r.y}`
+export const wanted = () => [now(), other()].filter(Boolean).flatMap(r => [r.k + r.y, r.k + prior(r.k, r.y)]).filter(k => !k.endsWith('undefined'))
+
+// ---- races ----
+// st, d (0: the whole state), k office, n seats, c candidates with the winner first, total votes, w the winner's party, m points ahead, only: nobody close to compare with
+export const id = (st, d, k = 'H') => k === 'H' ? `${st}-${d || 'AL'}` : !d ? st : k === 'P' ? `${st}-${d}` : `${st}-S`
+const cache = new Map(), tagOf = how => Object.fromEntries((how ?? '').split(';').filter(Boolean).map(t => { const i = t.indexOf('|'); return i < 0 ? [t, true] : [t.slice(0, i), t.slice(i + 1)] }))
+export function past(k, y, st) {
+  const f = F[k + y]; if (!f) return []; const key = `${k}${y}${st}${S.set.two}${S.set.ballot}`; if (!cache.has(key)) { if (cache.size > 6000) cache.clear(); cache.set(key, (f[st] ?? []).map(r => race(k, y, st, r))) } return cache.get(key)
+}
+function race(k, y, st, [d, total, c0, how, x]) {
+  const t = tagOf(how), n = k === 'H' ? x ?? 1 : 1; let c = c0.filter((q, i) => q[3] || i < n || k === 'P' && x?.some(e => e[0] === i)); if (S.set.ballot && (t.i || t.b) && n === 1) c = [[c[0][0], c[0][1], t.i ? 'I' : t.b, c[0][3]], ...c.slice(1)]
+  const w = c[0][2], r = c[n], pair = n === 1 && S.set.two === 'two' && r && r[2] !== w && /^[DR]$/.test(r[2]) && /^[DR]$/.test(w) ? c.reduce((s, q) => s + (q[2] === w || q[2] === r[2] ? q[3] : 0), 0) : 0
+  const m = r && total && r[3] ? Math.max(.001, (c[n - 1][3] - r[3]) / ((pair || total) / n) * 100) : null, wins = n > 1 ? c.slice(0, n).map(q => q[2]) : null, most = wins ? wins.reduce((a, p) => wins.filter(q => q === p).length > wins.filter(q => q === a).length ? p : a, w) : w
+  return { st, d, k, y, n, total, c, t, w: most, wins, m, only: m === null ? most : null, who: c[0][1], full: c[0][0], pair, ev: k === 'P' ? x : null, sp: !!t.s }
+}
+const HOW = { r: 'Decided in a runoff', f: 'Final count, after ranked-choice rounds', p: 'Settled before November, under Louisiana\u2019s open primary', leg: 'The state legislature chose the electors, so no popular vote was held', none: 'No electors were chosen here', out: 'This state didn\u2019t vote', n: 'WarPig\u2019s sources don\u2019t have the vote counts', q: 'Only shares of the vote are on record' }
+const day = d => { const [y, m, n] = d.split('-').map(Number); return new Date(y, m - 1, n).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) }
+export const longDay = day
+export function how(r) {   // a line or two about how it was decided, when it wasn't simply November's count
+  const t = r.t ?? {}, o = []; if (r.edited) return ''; if (t.s) o.push(t.d ? `Special election, ${day(t.d)}` : 'Special election'); if (t.r) o.push(HOW.r + (t.r !== true ? `. ${t.r}` : '')); if (t[1]) o.push(`First choices, before the ranked-choice rounds. Final: ${t[1]}`); for (const k of ['f', 'p', 'leg', 'none', 'out', 'n', 'q']) if (t[k]) o.push(HOW[k])
+  if (t.i && !S.set.ballot) o.push(`Ran as an independent and sat with the ${party(r.w, 1)}`); if (t.b && !S.set.ballot) o.push(`On the ballot: ${party(t.b)}`); if (r.n > 1) o.push(`Chose ${r.n} members together`); if (!r.total && !t.n && !t.leg && !t.none && !t.out && r.k === 'H') o.push('Unopposed, so no vote was held'); return o.join('. ')
+}
+// The nine states that voted on new lines in 2026. Missouri's new map was blocked and Virginia's was voided, so both kept their old ones.
+export const REDREW = 'AL CA FL LA NC OH TN TX UT'.split(' ')
+// One of his changes, put over the real race. A number is a lead: above 0 for Democrats. Or { w, m } for another party, { c } for every candidate's share, 'off' for nobody
+function changed(r, e) {
+  if (e === 'off') return { ...r, off: true, w: null, m: 0, only: null, wins: null, edited: true }
+  if (typeof e === 'number') return { ...r, w: e > 0 ? 'D' : e < 0 ? 'R' : null, m: Math.abs(e), only: null, wins: null, edited: true, bare: true }
+  if (e.c) { const c = e.c.map(([n, p, v]) => [n, n, p, v]).sort((a, b) => b[3] - a[3]), m = c.length > 1 ? c[0][3] - c[1][3] : 100; return { ...r, c, total: 100, base: r.total, share: true, w: m > 0 ? c[0][2] : null, m, only: null, wins: null, who: c[0][1], full: c[0][0], edited: true, pair: 0 } }
+  return { ...r, w: e.m ? e.w : null, m: e.m, only: null, wins: null, edited: true, bare: true }
+}
+export const plain = (ref, st) => { const l = past(ref.k, ref.y, st); if (!ref.chart) return l; const e = ref.chart.e, done = l.map(r => { const v = e[id(st, r.d, r.k)]; return v === undefined ? r : changed(r, v) }); for (const [i, v] of Object.entries(ref.chart.x ?? {})) if (i.slice(0, 2) === st && !l.length) done.push(changed({ st, d: 0, k: ref.k, y: ref.y, n: 1, total: 0, c: [], t: {} }, v)); return done }
+const sharesOf = r => { if (r.only) return { [r.only]: 100 }; if (r.bare) return r.w ? { [r.w]: (100 + r.m) / 2, [r.w === 'D' ? 'R' : 'D']: (100 - r.m) / 2 } : { D: 50, R: 50 }; const o = {}, t = r.pair || r.total; for (const q of r.c) if (!r.pair || q[2] === 'D' || q[2] === 'R') o[q[2]] = (o[q[2]] ?? 0) + q[3] / t * 100; return o }
+export { sharesOf }
+// How far a race moved between two maps, and toward whom
+export function moved(r, o) {
+  if (!o || r.off || o.off || !r.w && !r.edited || !o.w && !o.edited) return { ...r, m: 0, w: null, only: null, wins: null, diff: true, was: o ?? null }
+  const a = sharesOf(r), b = sharesOf(o); let x, w; if ('D' in a && 'R' in a || 'D' in b && 'R' in b || /^[DR]$/.test(r.w) && /^[DR]$/.test(o.w)) { x = (a.D ?? 0) - (a.R ?? 0) - (b.D ?? 0) + (b.R ?? 0); w = x > 0 ? 'D' : 'R' }
+  else { const d = [...new Set([...Object.keys(a), ...Object.keys(b)])].map(p => [p, (a[p] ?? 0) - (b[p] ?? 0)]).sort((p, q) => q[1] - p[1]); x = d[0][1] - d.at(-1)[1]; w = d[0][0] }
+  return { ...r, m: Math.abs(x), w: Math.abs(x) < .005 ? null : w, only: null, wins: null, diff: true, was: o }
+}
+export const pairOf = (l, r) => l.find(x => x.d === r.d) ?? (l.length === 1 && r.d === 0 ? l[0] : undefined)
+export function races(st) {
+  const a = now(), l = plain(a, st), b = other(); if (b) { const o = plain(b, st); return l.map(r => moved(r, pairOf(o, r))) }
+  return l.map(r => ({ ...r, flip: !r.off && !!r.w && flipped(r, l) }))
+}
+function flipped(r, l) {   // did this seat change parties?
+  const { k, y, st } = r, p = prior(k, y); if (!p) return false; if (k === 'H') { const o = past(k, p, st), was = o.length === l.length && o.find(x => x.d === r.d); return !!was && was.n === r.n && was.w !== r.w }
+  if (k === 'P') { const o = past(k, p, st).find(x => x.d === r.d); return !!o?.w && o.w !== r.w } if (k === 'G') { const w = past(k, p, st).at(-1)?.w ?? held(st, p, k)[0]?.w; return !!w && w !== r.w }
+  const then = [...past(k, p, st).map(x => x.w), ...held(st, p, k).map(x => x.w)], stay = held(st, y, k).map(x => x.w); for (const w of stay) { const i = then.indexOf(w); if (i >= 0) then.splice(i, 1) } if (l.length > 1) return !then.includes(r.w); return then.length > 0 && !then.includes(r.w)
+}
+// Senators and governors who weren't up that year
+export function held(st, y = now().y, k = now().k) { const h = F[k + y]?._?.held?.[st]; return h ? h.map(([p, n]) => ({ st, d: 0, k, y, n: 1, w: p, only: p, who: n, full: n, c: [], m: null, held: true, t: {} })) : [] }
+export const fill = r => r.off || !r.w && !r.edited && !r.diff ? OFF : !r.w || r.m === 0 ? TOSS : r.only ? tones(r.only)[0] : tones(r.w)[group(r.m)]
+
+// ---- counting ----
+// Electoral votes as each state voted, or as they were cast
+export const evOf = r => (r.ev ?? []).reduce((s, e) => s + e[1], 0)
+export function winners(r) {   // [[party, how many], ...]
+  if (r.off) return []; if (r.k === 'P') { const n = evOf(r); if (r.diff || S.set.ev !== 'cast' || r.edited) return [[r.w ?? 'T', n]]; const o = {}; for (const [i, v] of r.ev ?? []) { const p = r.c[i]?.[2] ?? 'O'; o[p] = (o[p] ?? 0) + v } return Object.entries(o) }
+  if (r.wins && !r.diff) { const o = {}; for (const p of r.wins) o[p] = (o[p] ?? 0) + 1; return Object.entries(o) } return [[r.w ?? 'T', r.n]]
+}
+export function seats(st) { const o = { D: 0, R: 0, T: 0 }; for (const r of races(st)) for (const [p, n] of winners(r)) o[p] = (o[p] ?? 0) + n; return o }
+export const top2 = o => Object.entries(o).filter(([p, n]) => p !== 'T' && n).sort((a, b) => b[1] - a[1] || rank(a[0]) - rank(b[0]))
+export const main = st => { const l = races(st); return l.find(r => !r.sp) ?? l[0] }
+export function stateFill(st) {
+  const { k, y } = now(); st = within(st, y); if (k !== 'H') { const r = main(st); if (r) return fill(r); const h = S.set.heldMap && !S.cmp ? held(st) : []; return !h.length ? OFF : h.every(x => x.w === h[0].w) ? tones(h[0].w)[0] : TIE }
+  const l = races(st), t = top2(seats(st)); if (!l.length) return OFF; if (!t.length) return TOSS; const [a, b] = t; if (b && a[1] === b[1]) return TIE; return tones(a[0])[group((a[1] / (a[1] + (b?.[1] ?? 0)) * 100 - 50) * .9001)]
+}
+// Every race that counts toward the totals. In the Senate and for governors, whoever wasn't up counts too
+export const everyone = (sts = Object.keys(PLACES)) => { const l = sts.flatMap(races), { k } = now(); return (k === 'S' || k === 'G') && S.set.heldPie && !S.cmp ? l.concat(sts.flatMap(s => held(s).slice(0, k === 'S' ? Math.max(0, 2 - l.filter(r => r.st === s).length) : l.some(r => r.st === s) ? 0 : 1))) : l }
+export function tally(list) {   // { by: { D: [held, safe, likely, lean, tilt], ... }, T: no leader, all }
+  const o = { by: {}, T: 0, all: 0 }; for (const r of list) for (const [p, n] of winners(r)) { o.all += n; if (p === 'T' || r.diff && r.m < .01) { o.T += n; continue } (o.by[p] ??= [0, 0, 0, 0, 0])[r.only ? 0 : group(r.m)] += n } return o
+}
+export const slice = (list, p, g) => list.filter(r => winners(r).some(([q]) => q === p) && (g === null || (p === 'T' ? true : (r.only ? 0 : group(r.m)) === g))).sort((a, b) => (a.m ?? 999) - (b.m ?? 999))
+export function popular(list) {   // votes for each party, and how many races have none on record
+  const o = { by: {}, total: 0, none: 0 }, add = (p, n) => { o.by[p] = (o.by[p] ?? 0) + n; o.total += n }; for (const r of list) {
+    if (r.held || r.k === 'P' && r.d || r.off) continue; const all = r.base ?? r.total; if (r.t?.q || r.t?.n || !all) { o.none++; continue }
+    if (!r.edited) for (const c of r.c) add(c[2], c[3]); else if (r.share) for (const c of r.c) add(c[2], c[3] / 100 * all)   // on his own map, the same number of people vote
+    else { const D = r.w === 'D' || r.w === 'R' || !r.w, rest = D ? r.c.filter(c => c[2] !== 'D' && c[2] !== 'R') : [], two = all - rest.reduce((n, c) => n + c[3], 0), won = Math.min(two, (two + r.m / 100 * all) / 2); for (const c of rest) add(c[2], c[3]); add(r.w ?? 'D', won); add(r.w === 'D' ? 'R' : r.w === 'R' ? 'D' : r.w ? r.c.find(c => c[2] !== r.w)?.[2] ?? 'O' : 'R', two - won) }
+  } return o
+}
+export function tipping() {   // the lead in the race that takes the winner over the line
+  const l = everyone().filter(r => r.w), t = tally(l), [w] = Object.entries(t.by).map(([p, a]) => [p, a.reduce((x, y) => x + y, 0)]).sort((a, b) => b[1] - a[1])[0] ?? []; if (!w) return null; const mine = l.filter(r => r.w === w).sort((a, b) => (a.m ?? 1e3) - (b.m ?? 1e3)); let n = mine.reduce((s, r) => s + winners(r).reduce((a, [p, v]) => a + (p === w ? v : 0), 0), 0); const need = Math.floor(l.reduce((s, r) => s + winners(r).reduce((a, x) => a + x[1], 0), 0) / 2) + 1
+  if (n < need) return null; for (const r of mine) { n -= winners(r)[0][1]; if (n < need) return { w, m: r.m ?? 100, r } } return null
+}
+export const swing = () => { const v = popular(everyone().filter(r => !r.held)), [a, b] = Object.entries(v.by).sort((x, y) => y[1] - x[1]); return a && b ? { w: a[0], m: (a[1] - b[1]) / v.total * 100 } : null }
+
+// ---- his own maps: every change can be undone, and saves itself ----
+let told; export const lost = e => { console.warn(e); if (!told) { told = 1; dispatchEvent(new CustomEvent('unsaved', { detail: e })) } }
+let saving; export const store = () => { const c = S.chart; if (!c) return; c.updated = Date.now(); clearTimeout(saving); saving = setTimeout(() => { saving = 0; charts.put(c).catch(lost) }, 350); keep() }
+export const forget = () => { clearTimeout(saving); saving = 0 }   // before deleting the map on screen, so it isn't saved again
+export const flush = () => { if (!saving) return; clearTimeout(saving); saving = 0; return S.chart ? charts.put(S.chart).catch(() => 0) : 0 }
+addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush() })
+function step(o) { const c = S.chart; (c.u ??= []).push(o); if (c.u.length > 80) c.u.shift(); c.r = []; store() }
+const lay = (c, o) => { const was = {}; for (const k in o) { was[k] = c.e[k]; o[k] === undefined || o[k] === null ? delete c.e[k] : c.e[k] = o[k] } return was }, back1 = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v ?? null]))
+export function put(o) { step(back1(lay(S.chart, o))) }
+export function undo() { const c = S.chart, o = c?.u?.pop(); if (!o) return false; (c.r ??= []).push(back1(lay(c, o))); store(); return true }
+export function redo() { const c = S.chart, o = c?.r?.pop(); if (!o) return false; c.u.push(back1(lay(c, o))); store(); return true }
+const signed = r => r.w === 'R' ? -(r.m ?? 100) : r.m ?? 100, two = r => !r.w || r.w === 'D' || r.w === 'R'
+export function shift(points, p, sts) {   // toward one party, everywhere he's looking
+  const o = {}; for (const st of sts) for (const r of plain(now(), st)) {
+    if (r.off) continue; const k = id(st, r.d, r.k); if (r.share) { const c = r.c.map(q => [q[1], q[2], q[3]]), me = c.find(q => q[1] === p); if (!me) continue; const by = Math.max(-me[2], Math.min(100 - me[2], points / 2)), rest = 100 - me[2]; for (const q of c) q[2] = Math.max(0, Math.round((q === me ? q[2] + by : q[2] - by * (rest ? q[2] / rest : 0)) * 1e3) / 1e3); o[k] = { c }; continue }
+    if ((p === 'D' || p === 'R') && two(r)) { const m = (r.w ? signed(r) : 0) + (p === 'D' ? points : -points); o[k] = Math.max(-100, Math.min(100, Math.abs(m) < 1e-9 ? 0 : m)); continue }
+    const rest = r.c.filter(q => q[2] !== p).sort((a, b) => b[3] - a[3])[0]; if (r.w === p) { const m = (r.m ?? 100) + points; o[k] = m >= 0 ? { w: p, m: Math.min(100, m) } : { w: rest?.[2] ?? 'O', m: -m } } else if (r.c[1]?.[2] === p) { const m = (r.m ?? 100) - points; o[k] = m >= 0 ? { w: r.w, m: Math.min(100, m) } : { w: p, m: Math.min(100, -m) } }
+  } if (Object.keys(o).length) put(o)
+}
+const fresh = () => Math.random().toString(36).slice(2, 10)
+export async function start(ref = now(), name) {   // a new map, from whatever is on screen
+  const all = await charts.all().catch(() => []), base = name ?? (ref.chart ? `${ref.chart.name} copy` : `My ${ref.y} ${OFFICE[ref.k]} map`); let n = base; for (let i = 2; all.some(c => c.name === n); i++) n = `${base} ${i}`; const t = Date.now()
+  const c = { id: fresh(), name: n.slice(0, 60), k: ref.k, y: ref.y, e: { ...(ref.chart?.e ?? {}) }, ...(ref.chart?.p ? { p: structuredClone(ref.chart.p) } : {}), ...(ref.chart?.n ? { n: { ...ref.chart.n } } : {}), created: t, updated: t }; await charts.put(c).catch(() => 0); show(c); return c
+}
+export function show(c) { flush(); S.chart = c; S.mine = c?.id ?? null; S.src = c ? 'mine' : 'past'; if (c) { S.k = c.k; S.year = c.y; S.cmp = null } keep() }
+// A results map from a file, a link or another tab: keep what makes sense, or nothing
+const num = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi, word = (v, n) => typeof v === 'string' && v.length <= n, isParty = p => typeof p === 'string' && /^[A-Z][A-Z0-9]{0,4}$/.test(p)
+const good = v => v === 'off' || num(v, -100, 100) || v && typeof v === 'object' && (Array.isArray(v.c) ? v.c.length > 0 && v.c.length <= 24 && v.c.every(q => Array.isArray(q) && word(q[0], 60) && isParty(q[1]) && num(q[2], 0, 100)) : isParty(v.w) && num(v.m, 0, 100))
+export function tidyChart(c) {
+  if (!c || !ALL[c.k]?.includes(c.y) || typeof c.e !== 'object') return null; const e = Object.fromEntries(Object.entries(c.e ?? {}).filter(([k, v]) => /^[A-Z]{2}(-(\d{1,2}|AL|S))?$/.test(k) && PLACES[k.slice(0, 2)] && good(v)).slice(0, 900)), t = v => num(v, 1, 9e15) ? v : Date.now()
+  const p = Object.fromEntries(Object.entries(c.p ?? {}).filter(([k, v]) => isParty(k) && word(v?.n, 40) && /^#[0-9a-f]{6}$/i.test(v.c)).slice(0, 12)), n = Object.fromEntries(Object.entries(c.n ?? {}).filter(([k, v]) => isParty(k) && word(v, 40)))
+  return { id: typeof c.id === 'string' && /^[\w-]{1,40}$/.test(c.id) ? c.id : fresh(), name: String(c.name ?? 'My results map').slice(0, 60), k: c.k, y: c.y, e, ...(Object.keys(p).length ? { p } : {}), ...(Object.keys(n).length ? { n } : {}), created: t(c.created), updated: t(c.updated) }
+}
+// ---- the start: his map, if that's what he was looking at, and the elections on screen ----
+dye()
+export const ready = (async () => {
+  const before = cmpWas()
+  if (!OFFICE[S.k]) S.k = 'H'; if (!ALL[S.k].includes(S.year)) S.year = S.want = last(S.k)   // a saved year that never had this race
+  if (S.old) { const c = tidyChart({ name: 'My results map', k: 'H', y: S.old.y, e: S.old.e }); S.old = null; if (c && Object.keys(c.e).length) { await charts.put(c).catch(() => 0); S.mine = c.id; if (S.src === 'mine') { S.chart = c; S.k = c.k; S.year = c.y } keep() } }
+  else if (S.src === 'mine') { const c = S.mine && await charts.one(S.mine).catch(() => null); if (c) { S.chart = c; S.k = c.k; S.year = c.y } }
+  if (S.src === 'mine' && !S.chart) S.src = 'past'; S.cmp ??= before; if (S.cmp?.[0] === '#') { S.cmpc = await charts.one(S.cmp.slice(1)).catch(() => null) ?? null; if (!S.cmpc) S.cmp = null } await need(...wanted())
+})()

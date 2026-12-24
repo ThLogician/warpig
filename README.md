@@ -2,13 +2,14 @@
 
 For Donny
 
-House elections on real terrain, and district drawing for all 50 states. It runs in a browser and installs like an app. Virginia is always ready without internet, and anywhere else is kept after the first look.
+American elections since 1788 on real terrain, and district drawing for all 50 states. It runs in a browser and installs like an app. Virginia is always ready without internet, and anywhere else is kept after the first look.
 
 **Open it:** https://thlogician.github.io/warpig/
 
 ## What it does
 
-- **Explore.** Every US House election from 1976 to 2026, by state and by district, with margins, a seat chart, comparisons between years, and "what if" editing. Up close, today's lines are exact to the census block. One tap shades every precinct by how it voted, from 2008 to 2024.
+- **Explore.** Every election for President and the House since 1788, and for the Senate and governor since 1914. See them by state, by county and by district, on the counties and districts of that year. Play through the years, chart them, or compare any two. Up close, today's lines are exact to the census block. One tap shades every precinct by how it voted, from 2008 to 2024.
+- **Make your own results.** Copy any election, then give states away, type every candidate's share, or add a party. Keep as many as you like. Maps saved on JacksonJude's site open here, and yours can be saved as his files.
 - **See the land.** Shaded relief everywhere. A topographic map with elevation colors, contour lines, ridgelines and rivers. A street map, day or night, with parks, places and buildings. Tilt any state into 3D and the buildings stand up with it, on every background, or fly over Virginia.
 - **Draw.** Paint congressional, state senate, state house or any other districts by county, city, precinct or census block. All 8,126,956 blocks of the 2020 Census are here, so a precinct can be split, and real maps open exactly as the law draws them. It all works in 3D too: tap a building to paint the place it stands on. Start from today's map, a blank one, or the lines used in any election since 1976.
 - **Check the rules.** What each of the 50 states asks of its districts, for Congress and both chambers, with links to the law. See how today's map does, or keep the checker open while you draw. It's a guide, not legal advice.
@@ -41,9 +42,11 @@ WarPig isn't affiliated with any of these projects.
 | Precinct shapes, people and votes (`data/units`) | [Dave's Redistricting, vtd_data](https://github.com/dra2020/vtd_data) version 08, with data from VEST, Redistricting Data Hub, Steve Gerontakis with John Mifflin (2008) and Ryne Rohla/Decision Desk HQ (2012) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See `data/LICENSE.md` |
 | Votes from 2022 on (`data/recent`) | This data was obtained from the [Redistricting Data Hub](https://redistrictingdatahub.org), by way of Dave's vtd_data | [Its own terms](https://redistrictingdatahub.org/terms-and-conditions/): noncommercial, nonpartisan, not for gerrymandering, not for sale, and each person has to agree first. See `data/LICENSE.md` |
 | Scoring formulas (`js/scores.js`) | [dra-analytics](https://github.com/dra2020/dra-analytics) | MIT |
+| President, Senate, governor, county returns, and the House before 1976 (`data/votes`) | [zachzc3/politics](https://github.com/zachzc3/politics), which gathers Carlos Algara and Sharif Amlani, MIT Election Data and Science Lab, Bernard Tamas, Mapping Early American Elections, A New Nation Votes and Wikipedia. Also [FiveThirtyEight](https://github.com/fivethirtyeight/election-results), Early Returns and [congress-legislators](https://github.com/unitedstates/congress-legislators) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), because parts of it are. See `data/LICENSE.md` |
 | House results, 1976 to 2024 (`data/votes`) | [MIT Election Data and Science Lab](https://doi.org/10.7910/DVN/IG0UN2), U.S. House 1976–2024, with slips corrected (see `data/LICENSE.md`) | CC0 |
 | House results, 2026 (`data/votes/H2026.json`) | [Early Returns](https://earlyreturns.vikramrai.com) (formerly polling2026), from Wikipedia's state pages and state election offices, December 23, 2026 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
-| Past district lines | Jeffrey B. Lewis, Brandon DeVine, Lincoln Pitcher and Kenneth C. Martis, [UCLA](https://cdmaps.polisci.ucla.edu) | Free to use with credit |
+| Counties as they once were (`data/cty`) | [Newberry Library, Atlas of Historical County Boundaries](https://digital.newberry.org/ahcb/), and US Census Bureau | Free to use with credit |
+| Past district lines (`data/past`, `data/lines`) | Jeffrey B. Lewis, Brandon DeVine, Lincoln Pitcher and Kenneth C. Martis, [UCLA](https://cdmaps.polisci.ucla.edu) | Free to use with credit |
 | District lines first used in 2026 (`data/lines/2026.json`) | US Census Bureau, 120th Congress | Public domain |
 | Census blocks, and the precincts built from them (`data/blocks`, `data/shapes`, `data/cuts`) | US Census Bureau, grouped into Dave's precincts and fitted to its totals | CC BY-SA 4.0, like the precincts |
 | Today's lines, block by block (`data/official`) | US Census Bureau block equivalency files | Public domain |

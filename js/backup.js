@@ -1,9 +1,9 @@
 // Copies of everything he has made, in a folder he picks. Chrome lets a page keep writing there. Safari and Firefox don't, so there WarPig reminds him to save a file.
-import { S, maps, bits, play, keep } from './model.js'
+import { S, maps, charts, bits, play, keep } from './model.js'
 import { esc, save, say, chip } from './ui.js'
 export const can = 'showDirectoryPicker' in window
 const DAY = 864e5, day = (t = Date.now()) => new Date(t).toLocaleDateString('en-CA'), RW = { mode: 'readwrite' }
-export async function everything() { return JSON.stringify({ app: 'warpig', version: 1, saved: new Date().toISOString(), maps: await maps.all(), margins: S.margins, set: { ...S.set, hub: undefined }, dates: S.dates, edits: S.edits, play }) }
+export async function everything() { return JSON.stringify({ app: 'warpig', version: 1, saved: new Date().toISOString(), maps: await maps.all(), margins: S.margins, set: { ...S.set, hub: undefined }, dates: S.dates, charts: (await charts.all()).map(({ u, r, ...c }) => c), tones: S.tones, play }) }
 export async function toFile() { save(`WarPig backup ${day()}.json`, await everything(), 'application/json'); await bits.put('backed', Date.now()).catch(() => 0); chip(null) }
 let folder, writing = null, timer = 0, dirty = false
 const get = async () => folder ??= await bits.get('folder').catch(() => null)
