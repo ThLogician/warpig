@@ -17,7 +17,9 @@ House elections on real terrain, and district drawing for all 50 states. It runs
 - **Play.** Twelve challenges for every state and 24 more in four packs, with medals, records, achievements, a new challenge every day, and map styles to unlock. A computer found a winning map for every goal first, so none is impossible.
 - **And more.** Virginia's maps since 1789, a simulated election night, and what-if voting systems.
 
-Two fingers move the map and one finger paints. The hand and brush buttons work too, and can be the only way if you prefer.
+Two fingers move the map and one finger paints. The hand and brush buttons work too, and can be the only way if you prefer. Press `?` for the keyboard shortcuts.
+
+Every choice is in Settings: a dark or light look, larger text, the opening screen, what the Details panel shows, which states to keep for offline use, and more.
 
 ## Your maps stay with you
 
@@ -39,8 +41,8 @@ WarPig isn't affiliated with any of these projects.
 | Precinct shapes, people and votes (`data/units`) | [Dave's Redistricting, vtd_data](https://github.com/dra2020/vtd_data) version 08, with data from VEST, Redistricting Data Hub, Steve Gerontakis with John Mifflin (2008) and Ryne Rohla/Decision Desk HQ (2012) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See `data/LICENSE.md` |
 | Votes from 2022 on (`data/recent`) | This data was obtained from the [Redistricting Data Hub](https://redistrictingdatahub.org), by way of Dave's vtd_data | [Its own terms](https://redistrictingdatahub.org/terms-and-conditions/): noncommercial, nonpartisan, not for gerrymandering, not for sale, and each person has to agree first. See `data/LICENSE.md` |
 | Scoring formulas (`js/scores.js`) | [dra-analytics](https://github.com/dra2020/dra-analytics) | MIT |
-| House results, 1976 to 2024 (`data/results.json`) | [MIT Election Data and Science Lab](https://doi.org/10.7910/DVN/IG0UN2), U.S. House 1976–2024, with slips corrected (see `data/LICENSE.md`) | CC0 |
-| House results, 2026 (`data/results-2026.json`) | [Early Returns](https://earlyreturns.vikramrai.com) (formerly polling2026), from Wikipedia's state pages and state election offices, December 23, 2026 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| House results, 1976 to 2024 (`data/votes`) | [MIT Election Data and Science Lab](https://doi.org/10.7910/DVN/IG0UN2), U.S. House 1976–2024, with slips corrected (see `data/LICENSE.md`) | CC0 |
+| House results, 2026 (`data/votes/H2026.json`) | [Early Returns](https://earlyreturns.vikramrai.com) (formerly polling2026), from Wikipedia's state pages and state election offices, December 23, 2026 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | Past district lines | Jeffrey B. Lewis, Brandon DeVine, Lincoln Pitcher and Kenneth C. Martis, [UCLA](https://cdmaps.polisci.ucla.edu) | Free to use with credit |
 | District lines first used in 2026 (`data/lines/2026.json`) | US Census Bureau, 120th Congress | Public domain |
 | Census blocks, and the precincts built from them (`data/blocks`, `data/shapes`, `data/cuts`) | US Census Bureau, grouped into Dave's precincts and fitted to its totals | CC BY-SA 4.0, like the precincts |

@@ -35,8 +35,12 @@ addEventListener('pointerdown', e => { early = false; if (e.pointerType !== 'mou
 for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => touching.delete(e.pointerId), true)
 menu.addEventListener('click', e => { if (early && e.detail) { e.stopPropagation(); e.preventDefault() } }, true)
 export const menuOpen = () => owner
-export function dialog(html, bind) { const d = $('dlg'); d.innerHTML = html; bind?.(d); if (!d.open) d.showModal(); d.onclick = e => { if (e.target === d || e.target.closest('[data-x]')) d.close() }; return d }
+export function dialog(html, bind) { const d = $('dlg'); d.innerHTML = html; bind?.(d); if (!d.open) { d.showModal(); if (d.scrollTop && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName)) d.scrollTop = 0 } d.onclick = e => { if (e.target === d || e.target.closest('[data-x]')) d.close() }; return d }
 export function save(name, body, type = 'text/plain') { const a = document.createElement('a'); a.href = URL.createObjectURL(body instanceof Blob ? body : new Blob([body], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }
+// One line at the bottom with one thing to do. It waits there until he does it or waves it away
+export function chip(t, act, go) { const e = $('chip'); if (!t) { e.hidden = true; return } e.innerHTML = `<span>${esc(t)}</span>${act ? `<button class="go1" data-go>${esc(act)}</button>` : ''}<button data-no aria-label="Dismiss">\u2715</button>`; e.hidden = false; e.onclick = v => { const b = v.target.closest('button'); if (!b) return; e.hidden = true; if ('go' in b.dataset) go() } }
+// The ring in the top bar while something is on its way. Quick things never show it
+let coming = 0, soon; export function during(p) { coming++; soon ??= setTimeout(() => { $('busy').hidden = false }, 260); const done = () => { if (--coming) return; clearTimeout(soon); soon = null; $('busy').hidden = true }; p.then(done, done); return p }
 let quiet
 export function say(t, stay) { const s = $('says'); s.textContent = t; s.style.opacity = 1; clearTimeout(quiet); if (!stay) quiet = setTimeout(() => { s.style.opacity = 0 }, 2600) }
 // Good news, one at a time. Words someone wrote for him wait for a tap, so he can't miss them.

@@ -36,9 +36,14 @@ const TONES = Array.from({ length: 201 }, (_, i) => {
 export const leanTone = m => TONES[Math.round(Math.max(-100, Math.min(100, m))) + 100]
 export const LOOKS = LIST.map(l => { const o = { ...BASE, ...l }; o.art = () => `<svg viewBox="0 0 160 92" class="art" aria-hidden="true"><rect width="160" height="92" fill="${o.back}"/>${o.glow ? `<path d="M22 70L52 30l34-10 50 24-8 28-46 8z" fill="none" stroke="${o.glow[0]}" stroke-width="7" stroke-opacity=".35" stroke-linejoin="round"/>` : ''}<g stroke="${o.line}" stroke-width="2.200" stroke-linejoin="round"><path d="M22 70L52 30l12 16-6 30z" fill="${o.hues[0]}"/><path d="M52 30l34-10 6 22-28 4z" fill="${o.hues[1]}"/><path d="M86 20l50 24-24 10-20-12z" fill="${o.hues[2]}"/><path d="M64 46l28-4 20 12-12 24-42-2z" fill="${o.hues[3]}"/><path d="M136 44l-8 28-28 6 12-24z" fill="${o.hues[4]}"/></g></svg>`; return o })
 export const open = l => l.have() >= l.want
-export const LOOK = () => LOOKS.find(l => l.id === S.set.look && open(l)) ?? LOOKS[0]
+// A light screen puts a light map behind the Standard look. The looks he earns keep their own.
+const SUN = { ...LOOKS[0], sun: 1, back: '#dde1e7', land: '#b4b8c1', pale: '#cdd1d8', none: '#a4a8b1', county: '#1b1c21', countyO: .42, water: '#a5c3da', stream: '#3f7fae', shadow: 'rgba(30,32,44,.62)', high: 'rgba(255,255,255,.62)', accent: 'rgba(30,32,44,.22)', label: ['#fff', 'rgba(20,22,30,.78)'], town: ['#26272c', 'rgba(255,255,255,.82)'], cname: ['#474a53', 'rgba(255,255,255,.74)'] }
+const noon = matchMedia('(prefers-color-scheme: light)'); noon.addEventListener?.('change', () => { if (S.set.theme === 'auto') put() })
+export const light = () => S.set.theme === 'light' || S.set.theme === 'auto' && noon.matches
+export const big = () => ({ large: 1.14, largest: 1.28 })[S.set.text] ?? 1
+export const LOOK = () => { const l = LOOKS.find(l => l.id === S.set.look && open(l)) ?? LOOKS[0]; return l.id || !light() ? l : SUN }
 // Dark or light writing, whichever shows up better on a color
 export const inkOn = h => { const hsl = /^hsl.* ([\d.]+)%\)$/.exec(h); if (hsl) return +hsl[1] > 48 ? '#111' : '#fff'; const v = [1, 3, 5].map(i => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4 }), y = .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; return y > .19 ? '#111' : '#fff' }
 export const hueOf = k => { const l = LOOK(); return k <= l.hues.length ? l.hues[k - 1] : l.more(k) }
 export function wear(id) { const l = LOOKS.find(x => x.id === id); if (!l || !open(l)) return; S.set.look = id; keep(); put() }
-export const put = () => { document.body.dataset.look = LOOK().id; dispatchEvent(new Event('look')) }
+export const put = () => { const h = document.documentElement; document.body.dataset.look = LOOK().id; h.dataset.theme = light() ? 'light' : 'dark'; h.style.setProperty('--t', big()); document.querySelector('meta[name=theme-color]')?.setAttribute('content', light() ? '#ffffff' : '#333333'); dispatchEvent(new Event('look')) }

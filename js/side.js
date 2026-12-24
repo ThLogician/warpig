@@ -10,7 +10,7 @@ export function ring(counts, center) {
   for (const [p, dir] of [['D', 1], ['R', -1]]) { let a = Math.PI; counts[p].forEach((n, i) => { a = put(74, 98, a, n, dir, SHADE[p][i], `${GROUPS[i]} ${p === 'D' ? 'Democratic' : 'Republican'}`) }) }
   put(74, 98, Math.PI + D / all * TAU, counts.T, 1, TOSS, 'No leader')
   put(49, 74, Math.PI, D, 1, SHADE.D[1], 'Democratic'); put(49, 74, Math.PI, R, -1, SHADE.R[1], 'Republican'); put(49, 74, Math.PI + D / all * TAU, counts.T, 1, TOSS, 'No leader')
-  $('ring').innerHTML = `<svg viewBox="0 0 200 200" role="img" aria-label="Democratic ${D}, Republican ${R}${counts.T ? `, no leader ${counts.T}` : ''}">${out.join('')}<text x="100" y="100" style="font:22px Head,serif">${center}</text></svg>`
+  $('ring').innerHTML = `<svg viewBox="0 0 200 200" role="img" aria-label="Democratic ${D}, Republican ${R}${counts.T ? `, no leader ${counts.T}` : ''}">${out.join('')}<text class="mid" x="100" y="100" style="font:22px Head,serif">${center}</text></svg>`
 }
 export function tally(list) { const c = { D: [0, 0, 0, 0, 0], R: [0, 0, 0, 0, 0], T: 0 }; for (const r of list) { if (r.off) continue; if (r.only) c[r.only][0]++; else if (!r.m || r.diff && Math.abs(r.m) < .01) c.T++; else c[r.m > 0 ? 'D' : 'R'][group(r.m)]++ } return c }
 export function party(counts, pick) {

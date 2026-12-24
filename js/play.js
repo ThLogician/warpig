@@ -173,9 +173,10 @@ const VIEW = {
 }
 function show(keepTop) {
   const top = keepTop ? box.querySelector('.in')?.scrollTop ?? 0 : 0, side = box.querySelector('.pick')?.scrollTop ?? 0
-  box.innerHTML = `<div class="ph"><h2>Challenges</h2><div class="set" role="tablist">${[['today', 'Today'], ['states', 'States'], ['packs', 'Packs'], ['awards', 'Achievements'], ['looks', 'Looks']].map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}" aria-pressed="${tab === k}">${t}</button>`).join('')}</div><button data-shut aria-label="Close challenges">✕</button></div><div class="in ${tab}">${VIEW[tab]()}</div>`
+  box.innerHTML = `<div class="ph"><h2>Challenges</h2><div class="set" role="tablist">${[['today', 'Today'], ['states', 'States'], ['packs', 'Packs'], ['awards', 'Achievements'], ['looks', 'Looks']].map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}" aria-controls="playIn" tabindex="${tab === k ? 0 : -1}">${t}</button>`).join('')}</div><button data-shut aria-label="Close challenges">✕</button></div><div class="in ${tab}" id="playIn" role="tabpanel">${VIEW[tab]()}</div>`
   box.querySelector('.in').scrollTop = top; const p = box.querySelector('.pick'); if (p) { p.scrollTop = side; if (!keepTop) p.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }) }
 }
+box.addEventListener('keydown', e => { const k = { ArrowRight: 1, ArrowLeft: -1 }[e.key], l = e.target.closest('[role=tablist]') && [...box.querySelectorAll('[data-tab]')]; if (!k || !l) return; e.preventDefault(); tab = l[(l.indexOf(e.target) + k + l.length) % l.length].dataset.tab; show(); box.querySelector(`[data-tab=${tab}]`).focus() })
 box.addEventListener('click', e => {
   const b = e.target.closest('button')?.dataset; if (!b) return
   if ('shut' in b) shutScreen(); else if (b.tab) { tab = b.tab; show() } else if (b.st) { st = b.st; show(true); box.querySelector('.have')?.scrollTo?.(0, 0) } else if (b.day) { const w = play.now[b.day]; w?.s && w.day !== today() ? sheet(b.day) : start(b.day, { fresh: w?.day !== today() }) } else if (b.c) sheet(b.c); else if (b.look !== undefined) { wear(b.look); show(true) }

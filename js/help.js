@@ -1,0 +1,45 @@
+// The shortcuts card, what's new, and a note about a problem.
+import { S, VERSION, RELEASED, FIRST_SET, keep } from './model.js'
+import { $, esc, dialog, say, save } from './ui.js'
+import { play1 } from './app.js'
+const K = k => k.split(' ').map(x => x === '+' || x === 'to' ? x : `<kbd>${x}</kbd>`).join(' ')
+const KEYS = [
+  ['Exploring', [['Left Right', 'One election back or forward'], ['Down Up', 'Two elections back or forward'], ['T', 'Open Virginia, or close a state'], ['S', 'Map source'], ['M', 'Margins. Then 1 or 2 for a ready-made set'], ['C', 'Compare'], ['D', 'Draw districts'], ['Shift', 'Hold for votes in place of percents'], ['Esc', 'Close or go back']]],
+  ['Drawing', [['1 to 9', 'Choose a district. Type 1 2 quickly for 12'], ['0', 'Erase'], ['F', 'Paint'], ['E', 'Eraser'], ['H', 'Hand, to move the map'], ['Space', 'Hold to move the map for a moment'], ['G', 'Paint level: county, city, precinct, block'], ['[ ]', 'Smaller or larger brush'], ['X', 'Next unfinished district'], ['V', 'Next view: Statistics, Analyze and the rest'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y', 'Redo'], ['Ctrl', 'Hold and drag to paint a box']]],
+  ['The map', [['B', 'Streets, on and off'], ['L', 'Topographic, on and off'], ['3', 'Tilt the map and raise the buildings'], ['P', 'How each precinct votes'], ['N', 'Population numbers']]],
+  ['Editing results', [['1 2', 'Give clicks to Democrats or Republicans'], ['0', 'Clicks make a tossup'], ['Shift', 'Hold and click to type a margin'], ['Enter', 'Done editing']]],
+]
+export function keys() { dialog(`<h2>Shortcuts</h2>${S.set.keys ? '' : '<p class="warn">Single-key shortcuts are off. Settings, Controls turns them back on.</p>'}<div class="keys">${KEYS.map(([t, l]) => `<section><h3>${t}</h3>${l.map(([k, w]) => `<div><span>${K(k)}</span><span>${w}</span></div>`).join('')}</section>`).join('')}</div><p class="dim">On a Mac, use Command in place of Ctrl. Hold Shift with G or V to step back.</p><div class="row"><button data-x>Close</button></div>`) }
+// Newest first. go: what "Show Me" opens
+export const NEWS = [
+  ['1.5.0', 'December 24, 2026', [
+    ['Settings in one window', 'Every choice by topic, with a light theme, larger text, and a button that puts it all back.', 'settings'],
+    ['The same drawing in two tabs', 'Changes in one now show up in the other. Before, the last one saved erased the other\u2019s work.'],
+    ['Undo survives a reload', 'Close the lid or the tab, come back, and Ctrl + Z still works.'],
+    ['Backups to a folder', 'WarPig can keep a copy of everything in a folder, by itself.', 'backup'],
+    ['Choose which states work offline', 'Keep any state in full, or all fifty, and see how much room they take.', 'offline'],
+    ['See what a tap will fill', 'With the paint level on County or City, the whole place is outlined before you paint it.'],
+    ['A better district list', 'It sorts by any column, shows people beside percents, and jumps to the next unfinished district.'],
+    ['A second Details panel', 'Watch a district and a precinct at once, and choose which numbers show.', 'draw'],
+    ['More shortcuts', 'Paint level, brush size, tools and views have keys. Press ? for the list.', 'keys'],
+    ['Links remember where you were', 'The address keeps the year, the state and the view, so a copied link opens on the same map.'],
+    ['Pick up where you left off', 'Your last drawing is one tap away on the first screen.'],
+  ]],
+]
+const after = (a, b) => { const [p, q] = [a, b].map(v => v.split('.').map(Number)); for (let i = 0; i < 3; i++) if (p[i] !== q[i]) return p[i] > q[i]; return false }
+export function news(since) {   // since: the version he last used, so only what changed after it shows
+  const l = since ? NEWS.filter(([v]) => after(v, since)) : NEWS; S.seen = VERSION; keep(); if (!l.length) return
+  const d = dialog(`<h2>What\u2019s new</h2>${l.map(([v, d, items]) => `<p class="dim" style="margin:14px 0 0">Version ${v}, ${d}</p><ul class="news">${items.map(([t, s, go]) => `<li><b>${t}</b><span>${s}</span>${go ? `<button data-show="${go}">Show Me</button>` : ''}</li>`).join('')}</ul>`).join('')}<div class="row"><button class="go1" data-x>Close</button></div>`)
+  d.querySelectorAll('[data-show]').forEach(b => { b.onclick = () => { d.close(); play1(b.dataset.show) } })
+}
+// ---- a note about a problem. It goes nowhere until he sends it himself ----
+const slips = (() => { try { return JSON.parse(localStorage.warpigLog || '[]') } catch { return [] } })()
+function graphics() { try { const g = document.createElement('canvas').getContext('webgl2'), e = g?.getExtension('WEBGL_debug_renderer_info'), n = g ? g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER) : 'none'; g?.getExtension('WEBGL_lose_context')?.loseContext(); return n } catch { return 'unknown' } }
+async function facts() {
+  const q = await navigator.storage?.estimate?.().catch(() => null), c = await caches?.keys?.().catch(() => []) ?? [], changed = Object.entries(FIRST_SET).filter(([k, v]) => S.set[k] !== v).map(([k]) => `${k} ${S.set[k]}`)
+  return [`WarPig ${VERSION}, ${RELEASED}`, `When: ${new Date().toString()}`, `Browser: ${navigator.userAgent}`, `Window: ${innerWidth} by ${innerHeight}, ${devicePixelRatio}x, ${navigator.maxTouchPoints ? 'touch' : 'no touch'}`, `Graphics: ${graphics()}`, `Memory: ${navigator.deviceMemory ?? '?'} GB, ${navigator.hardwareConcurrency ?? '?'} cores`, `Screen: ${S.draw ? `drawing ${S.draw.st} ${S.draw.level}, ${S.draw.n} districts` : S.st ? `exploring ${S.st}` : 'national map'}, ${S.year}${S.cmp ? ` compared with ${S.cmp}` : ''}`, `Internet: ${navigator.onLine ? 'yes' : 'no'}. Offline files: ${c.join(', ') || 'none'}${q ? `, ${Math.round(q.usage / 1e6)} MB` : ''}`, `Changed settings: ${changed.join(', ') || 'none'}`, `Last errors: ${slips.length ? slips.slice(-8).map(x => `\n  ${x}`).join('') : 'none'}`].join('\n')
+}
+export async function report() {
+  const f = await facts(), d = dialog(`<h2>Report a problem</h2><label>What happened?<textarea id="w" rows="4" maxlength="2000" placeholder="What you did, what you expected, and what you saw"></textarea></label><details><summary>What goes with it</summary><pre style="white-space:pre-wrap;font:calc(13px*var(--t)) ui-monospace,monospace">${esc(f)}</pre></details><p class="dim">Nothing is sent by itself. Copy the note, then send it to whoever set WarPig up for you. Your maps aren\u2019t in it.</p><div class="row"><button class="go1" id="cp">Copy the Note</button><button id="sv">Save as a File</button><button data-x>Close</button></div>`), all = () => `${d.querySelector('#w').value.trim() || '(no description)'}\n\n${f}\n`
+  d.querySelector('#cp').onclick = async () => { try { await navigator.clipboard.writeText(all()); say('Copied'); d.querySelector('#cp').textContent = 'Copied' } catch { d.querySelector('details').open = true; d.querySelector('pre').textContent = all(); getSelection().selectAllChildren(d.querySelector('pre')) } }; d.querySelector('#sv').onclick = () => save('WarPig problem.txt', all())
+}

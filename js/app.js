@@ -1,11 +1,15 @@
 // The screen itself: top bar, slider, hover box, opening and closing states, editing results.
-import { S, STATES, YEARS, LAST, REDREW, SHADE, ready, races, how, seats, fill, lead, tipping, shift, put, back, keep, load, dateText, dayOf, congress, id, maps, tidy, tidyEdits, play, joinPlay, hide } from './model.js'
-import { $, esc, num, menuButton, menuOpen, shut, dialog, save, say, note, open, again } from './ui.js'
+import { S, STATES, YEARS, LAST, REDREW, SHADE, VERSION, RELEASED, ready, need, got1, wanted, races, how, seats, fill, lead, tipping, shift, put, back, keep, load, dateText, dayOf, congress, id, maps, tidy, tidyEdits, play, joinPlay, hide } from './model.js'
+import { $, esc, num, menuButton, menuOpen, shut, dialog, say, note, open, again, during, chip } from './ui.js'
 import * as side from './side.js'
 import * as us from './national.js'
-import { put as dress } from './looks.js'
+import { put as dress, light, big } from './looks.js'
 import { icon } from './icons.js'
+addEventListener('blocked', () => chip('WarPig is open in another tab from before an update. Close that tab so your maps can load.'))
 let sm, draw, extra                                              // big parts load only when they're needed
+// The last few errors, kept for a problem report. They stay on this computer
+const slip = t => { try { const l = JSON.parse(localStorage.warpigLog || '[]'); l.push(`${new Date().toLocaleString()}: ${String(t).slice(0, 300)}`); localStorage.warpigLog = JSON.stringify(l.slice(-12)) } catch { /* private window */ } }
+addEventListener('error', e => slip(`${e.message} (${(e.filename ?? '').split('/').pop()}:${e.lineno})`)); addEventListener('unhandledrejection', e => { if (!(e.reason instanceof Told)) slip(e.reason?.stack?.split('\n').slice(0, 3).join(' ') ?? e.reason) })
 const mapPart = async () => { sm ??= await import('./statemap.js'); await sm.setup(); return sm }
 export const drawPart = async () => { draw ??= await import('./draw.js'); return draw }
 const extras = async () => { extra ??= await import('./extras.js'); return extra }
@@ -14,7 +18,7 @@ let lean, wired; const leaning = () => lean?.showing()   // precinct shading whi
 
 // ---- the hover box ----
 const H = $('hover'); let now = null, keys = {}
-const bar = (name, n, total, p) => `<div class="bar" style="background:linear-gradient(90deg,${SHADE[p]?.[1] ?? '#6C6E74'} ${n / total * 100}%,${SHADE[p]?.[3] ? SHADE[p][3] + '99' : '#8a8a92'} 0)"><span>${esc(name)}</span><span>${keys.shift ? num(n) : (n / total * 100).toFixed(2) + '%'}</span></div>`
+const bar = (name, n, total, p) => `<div class="bar" style="background:linear-gradient(90deg,${SHADE[p]?.[1] ?? '#6C6E74'} ${n / total * 100}%,${SHADE[p]?.[3] ? SHADE[p][3] + '66' : '#8a8a9266'} 0)"><span>${esc(name)}</span><span>${keys.shift ? num(n) : (n / total * 100).toFixed(2) + '%'}</span></div>`
 export function card([st, d]) {
   const list = races(st)
   if (d === null) {
@@ -23,7 +27,7 @@ export function card([st, d]) {
   }
   const r = list.find(x => x.d === d) ?? (list.length === 1 ? list[0] : null); if (!r) return `<b>${id(st, d)}</b><em>No result for this seat</em>`
   const head = r.off ? 'Not up' : r.diff ? `${lead(r.m)} shift` : r.edited ? lead(r.m) : r.m === null ? r.how === 'p' ? r.who : `${r.who}, no opponent` : `${r.who} +${Math.abs(r.m).toFixed(1)}`
-  return `<b>${id(st, r.d)}</b><span class="m ${r.m > 0 || r.only === 'D' ? 'D' : r.m < 0 || r.only === 'R' ? 'R' : ''}">${esc(head)}</span>${r.edited || r.off ? '<em>Changed on your map</em>' : r.total > 1 ? `<em style="font-style:normal">${keys.shift ? 'Votes' : 'Voteshare'}</em>` + r.c.map(c => bar(c[1], c[3], r.total, c[2])).join('') : ''}${!(r.edited || r.off) && how(r) ? `<em>${how(r)}</em>` : ''}${S.year === 2026 && REDREW.includes(st) ? '<em>New district lines since 2024</em>' : ''}${r.flip ? '<em>Changed parties since the last election</em>' : ''}`
+  return `<b>${id(st, r.d)}</b><span class="m ${r.m > 0 || r.only === 'D' ? 'D' : r.m < 0 || r.only === 'R' ? 'R' : ''}">${esc(head)}</span>${r.edited || r.off ? '<em>Changed on your map</em>' : r.total > 1 ? `<em style="font-style:normal">${keys.shift ? 'Votes' : r.pair ? 'Two-party voteshare' : 'Voteshare'}</em>` + r.c.filter(c => !r.pair || c[2] === 'D' || c[2] === 'R').map(c => bar(c[1], c[3], r.pair || r.total, c[2])).join('') : ''}${!(r.edited || r.off) && how(r) ? `<em>${how(r)}</em>` : ''}${S.year === 2026 && REDREW.includes(st) ? '<em>New district lines since 2024</em>' : ''}${r.flip ? '<em>Changed parties since the last election</em>' : ''}`
 }
 export function hover(a, e, pin) {
   if (H.classList.contains('pin') && !pin && a) return
@@ -35,8 +39,10 @@ export function hover(a, e, pin) {
 H.addEventListener('click', e => { if (e.target.closest('[data-go]')) { const st = H.dataset.a.split(',')[0]; hover(null, 'force'); go(st) } else if (e.target.closest('[data-no]')) { hover(null, 'force'); us.mark() } })
 
 // ---- draw what's on screen ----
+let turn = 0, good = [S.year, S.cmp]
 export async function paint() {
-  $('bYear').textContent = `\u2019${String(S.year).slice(2)}`; $('bLevel').textContent = S.st ?? 'US'; $('bSource').textContent = S.draw ? `Drawing: ${S.draw.name}` : S.cmp ? 'Comparing' : S.src === 'mine' ? 'My Results Map' : 'Past Elections'
+  const me = ++turn; if (!wanted().filter(y => y >= YEARS[0]).every(got1)) { try { await during(need(...wanted())) } catch { if (me === turn) { [S.year, S.cmp] = good; say('That election needs the internet the first time') } else return } if (me !== turn) return } good = [S.year, S.cmp]
+  $('bYear').textContent = `\u2019${String(S.year).slice(2)}`; $('bLevel').textContent = S.st ?? 'US'; $('bLevel').setAttribute('aria-label', `State: ${STATES[S.st] ?? 'United States'}`); $('bYear').setAttribute('aria-label', S.draw ? 'Votes for this map' : `Election: ${S.year}`); address(); $('bSource').textContent = S.draw ? `Drawing: ${S.draw.name}` : S.cmp ? 'Comparing' : S.src === 'mine' ? 'My Results Map' : 'Past Elections'; $('bSource').setAttribute('aria-label', `Map source: ${$('bSource').textContent}`)
   $('date').value = YEARS.indexOf(S.year); $('dateText').textContent = dateText(S.year); $('date').setAttribute('aria-valuetext', dateText(S.year))
   const words = (b, t) => { $(b).querySelector('.w').textContent = t; $(b).setAttribute('aria-label', t) }
   words('bCopy', S.draw ? 'Save' : S.edit ? 'Save' : S.src === 'mine' ? 'Edit' : 'Copy'); words('bMargins', S.edit || S.draw ? 'Shift' : 'Margins'); words('bSettings', 'Settings'); words('bCompare', 'Compare')
@@ -44,9 +50,12 @@ export async function paint() {
   side.results(); info(); S.st ? await stateLines() : await us.paint(); keep()
 }
 function info() {
-  const box = $('info'); if (S.st) { const c = seats(S.st); box.innerHTML = `<h2>${STATES[S.st]}</h2><div class="dim">${S.cmp ? `${dateText(S.cmp)} to ${dateText(S.year)}` : `${c.D} Democratic, ${c.R} Republican`}</div><p style="margin:10px 0"><button class="go1" id="toDraw" style="min-height:44px;width:100%">Draw districts</button></p>`; $('toDraw').onclick = () => startDraw() }
-  else box.innerHTML = S.edit ? `<b>Editing results.</b> Open a state, or show districts, then ${S.edit === 'margin' ? 'click a district to give it to the selected party.' : 'click a district to type each side\u2019s share.'} Ctrl + Z undoes.` : S.src === 'mine' ? 'Your changes start from this year\u2019s real results.' : ''
+  const box = $('info'); if (S.st) { const c = seats(S.st); box.innerHTML = `<h2>${STATES[S.st]}</h2><div class="dim">${S.cmp ? `${dateText(S.cmp)} to ${dateText(S.year)}` : `${c.D} Democratic, ${c.R} Republican`}</div><p style="margin:10px 0"><button class="go1" id="toDraw" style="min-height:44px;width:100%">Draw districts</button></p>${S.drew?.st === S.st ? resumeRow() : ''}`; $('toDraw').onclick = () => startDraw() }
+  else box.innerHTML = S.edit ? `<b>Editing results.</b> Open a state, or show districts, then ${S.edit === 'margin' ? 'click a district to give it to the selected party.' : 'click a district to type each side\u2019s share.'} Ctrl + Z undoes.` : (S.src === 'mine' ? 'Your changes start from this year\u2019s real results.' : '') + (S.drew ? resumeRow() : ''); const b = $('resume'); if (b) b.onclick = resume
 }
+const agoText = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 2 ? 'just now' : m < 60 ? `${m} minutes ago` : m < 1440 ? `${Math.round(m / 60)} ${Math.round(m / 60) === 1 ? 'hour' : 'hours'} ago` : m < 2880 ? 'yesterday' : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) }
+const resumeRow = () => `<button id="resume">Pick up where you left off<small>${esc(S.drew.n)}, ${STATES[S.drew.st]}, ${agoText(S.drew.t)}</small></button>`
+export async function resume() { const m = S.drew && await maps.one(S.drew.id).catch(() => null); if (!m) { S.drew = null; keep(); await paint(); return say('That drawing was deleted') } hover(null, 'force'); if (S.st !== m.st) await go(m.st); await startDraw({ map: m, kept: true }); return true }
 let shownLines = ''
 async function stateLines() {
   const st = S.st, g = await us.lines(st); if (S.st !== st || !g) return
@@ -85,10 +94,10 @@ export async function go(st) {
   if (st && !graphics()) await stay()
   hover(null, 'force'); us.mark(); lean?.explore(false); blur(); if (S.draw) await leaveDraw(); const from = S.st; S.st = st; note(null); $('view').hidden = true
   document.body.classList.toggle('instate', !!st); $('us').style.display = st ? 'none' : ''; $('state').hidden = !st
-  if (st) { shownLines = ''; await mapPart().catch(e => stay(/webgl/i.test(e.message) ? '' : e.message)); hooks(); sm.look(); if (!wired) { wired = true; sm.map.on('moveend', sharpen) } } else if (sm) { sm.stopFlight(); sm.set('extra'); sm.set('other'); if (sm.is3d()) sm.solid(false) }
+  if (st) { shownLines = ''; await during(mapPart()).catch(e => stay(/webgl/i.test(e.message) ? '' : e.message)); hooks(); sm.look(); if (!wired) { wired = true; sm.map.on('moveend', () => { sharpen(); address() }) } } else if (sm) { sm.stopFlight(); sm.set('extra'); sm.set('other'); if (sm.is3d()) sm.solid(false) }
   // one step of history while a state is open, so the Back button or a back swipe closes it instead of leaving
   if (st && !from && !history.state?.in) { history.replaceState(null, '', home()); history.pushState({ in: 1 }, '', '#' + st) } else if (st) history.replaceState(history.state, '', '#' + st); else if (history.state?.in) { closing = true; history.back() } else history.replaceState(null, '', home())
-  try { await paint() } catch (e) { if (!st || e instanceof Told) throw e; await stay(/fetch|network|json/i.test(e.message) ? `${STATES[st]} isn\u2019t on this computer yet, and it needs the internet the first time.` : e.message) }
+  try { await during(paint()) } catch (e) { if (!st || e instanceof Told) throw e; await stay(/fetch|network|json/i.test(e.message) ? `${STATES[st]} isn\u2019t on this computer yet, and it needs the internet the first time.` : e.message) }
 }
 function under(p) {   // which district is at this point: answered from the lines themselves, so it works in 3D too
   const f = sm.map.queryRenderedFeatures([p.x, p.y], { layers: sm.colored() })[0]; return f ? f.properties.d ?? f.id : null
@@ -117,9 +126,14 @@ function ask(k, r, m) {
   dialog(`<h2>${k}</h2><form method="dialog"><label>${share ? 'Democratic share, two-party (%)' : `Margin in points (above 0 is Democratic, below 0 is Republican)`}<input id="v" type="number" step="0.1" value="${share ? D.toFixed(1) : m.toFixed(1)}" autofocus></label><div class="row"><button class="go1" value="ok">Save</button><button value="reset">Use the real result</button><button value="no">Cancel</button></div></form>`, d => { d.onclose = () => { if (d.returnValue === 'ok') { const v = +d.querySelector('#v').value; if (isFinite(v)) put(k, Math.max(-100, Math.min(100, share ? v * 2 - 100 : v))) } else if (d.returnValue === 'reset') put(k, undefined); d.onclose = null; d.returnValue = ''; paint() } })
 }
 function startEdit(kind) { S.src = 'mine'; S.cmp = null; S.edit = kind; const t = side.tally(Object.keys(STATES).flatMap(races)), n = a => a.reduce((x, y) => x + y); S.pick = n(t.R) > n(t.D) ? 'R' : 'D'; paint() }
-export async function startDraw(o) { if (!S.st) { const l = dialog(`<h2>Draw districts</h2><label>State<select id="w">${Object.entries(STATES).map(([k, n]) => `<option value="${k}" ${k === 'VA' ? 'selected' : ''}>${n}</option>`).join('')}</select></label><div class="row"><button class="go1" id="k">Open</button><button data-x>Cancel</button></div>`); l.querySelector('#k').onclick = async () => { const s = l.querySelector('#w').value; l.close(); await go(s); startDraw(o) }; return } S.edit = null; S.cmp = null; hover(null, 'force'); lean?.explore(false); blur(); await (await drawPart()).start(S.st, o) }
+export async function startDraw(o) { if (!S.st) { const l = dialog(`<h2>Draw districts</h2><label>State<select id="w">${Object.entries(STATES).map(([k, n]) => `<option value="${k}" ${k === 'VA' ? 'selected' : ''}>${n}</option>`).join('')}</select></label><div class="row"><button class="go1" id="k">Open</button><button data-x>Cancel</button></div>`); l.querySelector('#k').onclick = async () => { const s = l.querySelector('#w').value; l.close(); await go(s); startDraw(o) }; return } S.edit = null; S.cmp = null; hover(null, 'force'); lean?.explore(false); blur(); await (await during(drawPart())).start(S.st, o) }
 export async function leaveDraw(all, back) { await draw.stop(all); if (!back) history.replaceState(history.state, '', S.st ? '#' + S.st : home()); shownLines = ''; hooks(); await paint() }
 const home = () => location.pathname + location.search
+// The address keeps the election, the place and the view, so a copied link opens on the same map
+let noting; export function address(now) {
+  clearTimeout(noting); if (S.draw) return; const say1 = () => `${home()}${S.st || S.year !== LAST || S.cmp || S.set.national === 'districts' ? `#${S.st ?? 'US'}-${S.year}${S.cmp ? `-vs-${S.cmp}` : ''}${!S.st && S.set.national === 'districts' ? '-districts' : ''}${S.st && sm?.map && !sm.flying() ? sm.whereAt() : ''}` : ''}`
+  if (now) return say1(); noting = setTimeout(() => { if (S.draw || closing) return; const a = say1(); if (a !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', a) }, 400)
+}
 export function setLines(k) { shownLines = k }
 
 // ---- the top bar ----
@@ -147,20 +161,24 @@ const ART = {
   streets: '<rect width="44" height="30" rx="4" fill="#f4f2ed"/><path d="M0 0h15v12H0z" fill="#c8e6c0"/><path d="M27 30c2-7 9-9 17-9v9z" fill="#a4d2ec"/><path d="M0 16 44 9M17 0l6 30M32 0l3 22" stroke="#cbc5ba" stroke-width="4"/><path d="M0 16 44 9M17 0l6 30M32 0l3 22" stroke="#fff" stroke-width="2.600"/><path d="M0 26 30 0" stroke="#d9953a" stroke-width="4.600"/><path d="M0 26 30 0" stroke="#fbc570" stroke-width="3"/>',
   topo: '<rect width="44" height="30" rx="4" fill="#6f955b"/><path d="M8 30C6 16 16 6 28 8s14 12 12 22z" fill="#a9a866"/><path d="M15 30c-1-9 5-15 13-14s8 8 7 14z" fill="#bd9a5e"/><path d="M8 30C6 16 16 6 28 8s14 12 12 22M15 30c-1-9 5-15 13-14s8 8 7 14M21 30c0-5 3-8 7-7s4 4 3 7M2 26C1 10 14 0 30 2" fill="none" stroke="#4d3a22" stroke-width="1" opacity=".7"/>'
 }
-const BACK = [['relief', 'Relief', 'mountains only'], ['streets', 'Streets', 'roads and places'], ['topo', 'Topographic', 'heights and contours']], back0 = () => S.set.topo ? 'topo' : S.set.streets ? 'streets' : 'relief', backdrop = k => { if (sm?.map) sm.backdrop(k); else { S.set.topo = k === 'topo' ? 1 : 0; S.set.streets = k === 'streets' ? 1 : 0; keep() } }
-const SIGN = { relief: '\u26F0\uFE0F', contours: '\u3030\uFE0F', ridges: '\u{1F53A}', water: '\u{1F4A7}', towns: '\u{1F3F7}\uFE0F', neighbors: '\u{1F91D}', quality: '\u2728', houses: '\u{1F3D9}\uFE0F', popC: '\u{1F465}', popT: '\u{1F3D8}\uFE0F', popP: '\u{1F5F3}\uFE0F', popB: '\u{1F9F1}', national: '\u{1F1FA}\u{1F1F8}', seats: '\u{1F9EE}', flips: '\u{1F504}', date: '\u{1F4C5}', move: '\u270C\uFE0F', swipe: '\u{1F446}' }
+const BACK = [['relief', 'Relief', 'mountains only'], ['streets', 'Streets', 'roads and places'], ['topo', 'Topographic', 'heights and contours']]; export const back0 = () => S.set.topo ? 'topo' : S.set.streets ? 'streets' : 'relief', backdrop = k => { if (sm?.map) sm.backdrop(k); else { S.set.topo = k === 'topo' ? 1 : 0; S.set.streets = k === 'streets' ? 1 : 0; keep() } }
+const SIGN = { houses: '\u{1F3D9}\uFE0F', national: '\u{1F1FA}\u{1F1F8}', seats: '\u{1F9EE}', flips: '\u{1F504}', date: '\u{1F4C5}' }
 // N turns the population numbers on and off: the ones he last used, or all four levels
 function numbers() { const all = ['popC', 'popT', 'popP', 'popB'], on = all.filter(k => S.set[k]); if (on.length) { S.set.popWas = on.join(); for (const k of on) S.set[k] = 0 } else { const was = S.set.popWas.split(',').filter(k => all.includes(k)); for (const k of was.length ? was : all) S.set[k] = 1 } keep(); sm.look(); draw?.relist(); say(on.length ? 'Population numbers off' : 'Population numbers on. Zoom in for precincts and blocks') }
-const tellAbout = k => import('./counts.js').then(m => m.hint(k)), peopleRows = () => [['popC', 'Counties'], ['popT', 'Cities and Towns'], ['popP', 'Precincts'], ['popB', 'Census Blocks']].map(([k, t]) => pickSet(k, t, YN, () => { if (S.st) tellAbout(k) }))
-const settings = () => [{ html: 'Map', tag: 'p' }, pickSet('national', 'National View', [['totals', 'Show Totals'], ['districts', 'Show Districts']]), pickSet('seats', 'Seat Totals', [['state', 'Selected State'], ['all', 'All Seats']]), pickSet('flips', 'Flip States', YN), pickSet('date', 'Date Format', [[0, 'MM/DD/YYYY'], [1, 'DD/MM/YYYY'], [2, 'YYYY/MM/DD']]),
-  { html: 'Population numbers, inside a state', tag: 'p', cut: true }, ...peopleRows(),
-  { html: 'Terrain', tag: 'p', cut: true }, { i: '\u{1F5FA}\uFE0F', t: 'Background Map', s: BACK.find(b => b[0] === back0())[1], stay: true, go: () => { backdrop(BACK[(BACK.findIndex(b => b[0] === back0()) + 1) % 3][0]); again(settings()) } }, pickSet('houses', '3D Buildings', YN), slide('height', 'Height in 3D', 1, 5, .5, 'x'), pickSet('relief', 'Relief', YN), pickSet('contours', 'Contour Lines', [[0, 'Topographic Only'], [1, 'Always']]), pickSet('ridges', 'Ridgelines', YN), pickSet('water', 'Rivers and Water', YN), pickSet('towns', 'Town and County Names', YN), slide('strength', 'Color Strength', 40, 100, 2, '%'), pickSet('neighbors', 'Neighbors', [[0, 'Hidden'], [1, 'Dimmed']]), pickSet('quality', 'Map Quality', [['auto', 'Auto'], ['light', 'Light'], ['full', 'Full']]),
-  { html: 'Map Controls', tag: 'p', cut: true }, pickSet('move', 'Move the Map With', [['two', 'Two Fingers'], ['buttons', 'Buttons Only']]), pickSet('swipe', 'Trackpad Swipe', [['move', 'Moves the Map'], ['zoom', 'Zooms']])]
-$('bSettings').addEventListener('ask', e => open(e.detail, settings(), true))
-menuButton($('bSettings'), settings)
+const settings = () => [...(S.draw ? [] : [pickSet('national', 'National View', [['totals', 'Show Totals'], ['districts', 'Show Districts']]), pickSet('seats', 'Seat Totals', [['state', 'Selected State'], ['all', 'All Seats']]), pickSet('flips', 'Flip States', YN), pickSet('date', 'Date Format', [[0, 'MM/DD/YYYY'], [1, 'DD/MM/YYYY'], [2, 'YYYY/MM/DD']])]),
+  ...(S.st ? [{ i: '\u{1F5FA}\uFE0F', t: 'Background Map', s: BACK.find(b => b[0] === back0())[1], cut: !S.draw, stay: true, go: () => { backdrop(BACK[(BACK.findIndex(b => b[0] === back0()) + 1) % 3][0]); draw?.relist(); again(settings()) } }, pickSet('houses', '3D Buildings', YN), slide('height', 'Height in 3D', 1, 5, .5, 'x'), slide('strength', 'Color Strength', 40, 100, 2, '%'), { i: '\u{1F465}', t: 'Population Numbers', s: ['popC', 'popT', 'popP', 'popB'].some(k => S.set[k]) ? 'Shown' : 'Hidden', stay: true, go: () => { numbers(); again(settings()) } }] : []),
+  { i: '\u2699\uFE0F', t: 'All Settings\u2026', cut: true, go: () => prefs() }]
+export const prefs = async topic => (await import('./prefs.js')).settings(topic)
+export const openPicker = () => $('file').click(), help = async () => (await import('./help.js')).keys()
+// Something in Settings changed, here or in another tab: put it on screen everywhere
+export async function settled() { dress(); if (sm?.map) sm.look(); if (S.draw) draw.recount(); lean?.again(); await paint(); draw?.relist() }
+addEventListener('settled', () => settled())
+// What Show Me opens, from the list of what's new
+export async function play1(k) { if (k === 'settings') return prefs('look'); if (k === 'keys') return help(); return prefs(k) }
+menuButton($('bSettings'), settings, () => prefs())
 menuButton($('bCompare'), () => S.draw ? draw.compareMenu() : [{ html: 'Color each seat by how far it moved', tag: 'p' }, ...(S.cmp ? [{ t: 'Stop Comparing', go: () => { S.cmp = null; paint() } }] : []), ...YEARS.filter(y => y < S.year).reverse().map((y, i) => ({ t: `${y} to ${S.year}`, cut: !i, on: S.cmp === y, go: () => { S.src = 'past'; S.edit = null; S.cmp = y; paint() } }))])
 menuButton($('bCopy'), () => S.draw ? [{ t: 'Save and Close', go: () => leaveDraw(true) }, { t: 'New Drawing\u2026', go: () => startDraw({ ask: true }) }] : [...(S.edit ? [{ t: 'Done Editing', go: () => { S.edit = null; paint() } }] : []), { t: 'Edit by margin', on: S.edit === 'margin', go: () => startEdit('margin') }, { t: 'Edit by voteshare', on: S.edit === 'share', go: () => startEdit('share') }, { t: 'Draw districts', cut: true, go: () => startDraw() }, ...(Object.keys(S.edits).length ? [{ t: 'Share My Results Map', cut: true, go: async () => { const u = `${location.origin}${location.pathname}#r=${S.year}.${btoa(JSON.stringify(S.edits)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')}`; copy(u) } }, { t: 'Clear My Results Map', go: () => { S.edits = {}; S.undo = []; S.src = 'past'; S.edit = null; paint() } }] : [])])
-menuButton($('bMaps'), () => [{ t: 'My Drawings\u2026', go: library }, { t: 'Save Everything to a File', go: backup }, { t: 'Open a File\u2026', go: () => $('file').click() }])
+menuButton($('bMaps'), () => [...(S.drew && S.draw?.id !== S.drew.id ? [{ t: 'Last Drawing', s: S.drew.n.length > 22 ? S.drew.n.slice(0, 21) + '\u2026' : S.drew.n, go: resume }] : []), { t: 'My Drawings\u2026', go: library }, { t: 'Open a File\u2026', cut: true, go: openPicker }, { t: 'Save Everything to a File', go: backup }, { t: 'Automatic Backups\u2026', go: () => prefs('backup') }])
 $('bName').innerHTML = icon('pencil'); $('bName').onclick = () => draw?.nameMap()
 addEventListener('saved', e => { const k = $('kept'); k.innerHTML = icon(e.detail ? 'saved' : 'saving'); k.title = e.detail ? 'Saved on this computer' : 'Saving'; k.setAttribute('aria-label', k.title) })
 $('bMaps').innerHTML = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20"/></svg>'
@@ -183,9 +201,10 @@ addEventListener('keydown', e => {
   keys.shift = e.shiftKey; keys.alt = e.altKey; if (typing(e) || $('dlg').open) return
   if (!$('play').hidden) { if (e.key === 'Escape') game().then(p => p.shutScreen()); return }
   if (!$('book').hidden) { if (e.key === 'Escape') import('./law.js').then(l => l.shut()); return }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (S.draw) e.shiftKey ? draw.redo() : draw.undo(); else if (S.edit) { back(); paint() } return }
+  const zy = (e.ctrlKey || e.metaKey) && !e.altKey ? e.key.toLowerCase() : ''; if (zy === 'z' || zy === 'y') { e.preventDefault(); const again = zy === 'y' || e.shiftKey; if (S.draw) again ? draw.redo() : draw.undo(); else if (S.edit && !again) { back(); paint() } return }
   if (e.ctrlKey || e.metaKey || e.altKey) return
-  if (S.draw && draw.key(e)) return
+  if (e.key === '?') { e.preventDefault(); return help() }
+  if (S.draw && draw.key(e)) return; if (!S.set.keys && /^[a-z0-9\[\]]$/i.test(e.key)) return
   const k = e.key, i = YEARS.indexOf(S.year), step = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: -2, ArrowUp: 2 }[k]
   if (step && !S.draw && e.target.id !== 'date') { e.preventDefault(); year(YEARS[Math.max(0, Math.min(YEARS.length - 1, i + step))]) }
   else if (k === 'Escape') { if (menuOpen()) shut(); else if (H.classList.contains('pin')) hover(null, 'force'); else if (!$('note').hidden) note(null); else if (S.edit) { S.edit = null; paint() } else if (S.st) go(null) }
@@ -200,12 +219,12 @@ addEventListener('keyup', e => { keys.shift = e.shiftKey; keys.alt = e.altKey })
 async function library() {
   let list; try { list = await maps.all() } catch { return dialog('<h2>My Drawings</h2><p>This browser isn\u2019t letting WarPig save maps. A private window does that. Export a file to keep your work.</p><div class="row"><button data-x>OK</button></div>') }
   list = list.filter(m => !m.ch); const when = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-  const d = dialog(`<h2>My Drawings</h2>${list.length ? `<div class="scroll"><table class="maps"><tr><th>Name<th>Updated<th>State<th>Type<th></tr>${list.map(m => `<tr><td><button data-o="${m.id}">${esc(m.name)}</button><td>${when(m.updated)}<td>${m.st}<td>${{ congress: 'Congress', upper: 'Senate', lower: 'House', other: 'Other' }[m.level]}<td><button class="del" data-del="${m.id}" aria-label="Delete ${esc(m.name)}">\u2715</button></tr>`).join('')}</table></div>` : '<p>Nothing here yet. Every map you draw is saved by itself.</p>'}<p class="dim">Your maps live on this computer, in this browser. Save everything to a file now and then, and before you change computers. Challenge maps are kept with the challenges, and go in that file too.</p><div class="row"><button class="go1" id="nw">New Drawing</button><button id="bk">Save Everything to a File</button><button data-x>Close</button></div>`)
-  d.querySelector('#nw').onclick = () => { d.close(); startDraw({ ask: true }) }; d.querySelector('#bk').onclick = backup
+  const d = dialog(`<h2>My Drawings</h2>${list.length ? `<div class="scroll"><table class="maps"><tr><th>Name<th>Updated<th>State<th>Type<th></tr>${list.map(m => `<tr><td><button data-o="${m.id}">${esc(m.name)}</button><td>${when(m.updated)}<td>${m.st}<td>${{ congress: 'Congress', upper: 'Senate', lower: 'House', other: 'Other' }[m.level]}<td><button class="del" data-del="${m.id}" aria-label="Delete ${esc(m.name)}">\u2715</button></tr>`).join('')}</table></div>` : '<p>Nothing here yet. Every map you draw is saved by itself.</p>'}<p class="dim">Your maps live on this computer, in this browser. A backup keeps them safe if it\u2019s lost or cleared. Challenge maps are kept with the challenges, and go in the backup too.</p><div class="row"><button class="go1" id="nw">New Drawing</button><button id="bk">Backups\u2026</button><button data-x>Close</button></div>`)
+  d.querySelector('#nw').onclick = () => { d.close(); startDraw({ ask: true }) }; d.querySelector('#bk').onclick = () => { d.close(); prefs('backup') }
   d.querySelectorAll('[data-o]').forEach(b => b.onclick = async () => { d.close(); const m = list.find(x => x.id === b.dataset.o); if (S.st !== m.st) await go(m.st); startDraw({ map: m, kept: true }) })
   d.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (b.textContent !== 'Delete?') { b.textContent = 'Delete?'; return } await maps.del(b.dataset.del); library() })
 }
-async function backup() { save(`WarPig backup ${new Date().toLocaleDateString('en-CA')}.json`, JSON.stringify({ app: 'warpig', version: 1, maps: await maps.all(), margins: S.margins, set: { ...S.set, hub: undefined }, dates: S.dates, edits: S.edits, play }), 'application/json') }
+const backup = async () => (await import('./backup.js')).toFile()
 export async function openFile(f) {
   try {
     const text = await f.text(); let j = null; if (/^\s*[{[]/.test(text)) j = JSON.parse(text)
@@ -224,7 +243,7 @@ addEventListener('dragover', e => { e.preventDefault(); $('drop').hidden = false
 
 // ---- countdown: elections, and dates only this computer knows ----
 const EVENTS = () => { const y = new Date().getFullYear(), next = [0, 1, 2, 3, 4].map(i => y + i).map(a => ({ n: `${a} ${a % 4 === 0 ? 'President and Congress' : a % 2 === 0 ? 'Congress' : a % 4 === 1 ? 'Virginia governor' : 'Virginia legislature'}`, t: +dayOf(a) })).filter(e => e.t > Date.now() - 864e5).slice(0, 3); return [...S.dates.map(d => ({ n: d.n, t: +new Date(d.d + 'T00:00') })), ...next] }
-function tick() { const l = EVENTS().sort((a, b) => a.t - b.t), e = l.find(x => x.n === S.set.event) ?? l.find(x => x.t > Date.now()); if (!e) return; const s = Math.round((e.t - Date.now()) / 1000), a = Math.abs(s), p = n => String(n).padStart(2, '0'), d = Math.floor(a / 86400); $('bCount').innerHTML = `${s > 0 ? '\u2212' : '+'}<b>${d}</b>${d === 1 ? 'day' : 'days'}${innerWidth > 1525 ? `<b>${p(Math.floor(a / 3600) % 24)}</b>hrs<b>${p(Math.floor(a / 60) % 60)}</b>mins<b>${p(a % 60)}</b>s` : ''}`; $('bCount').title = e.n; $('bCount').setAttribute('aria-label', `${d} days ${s > 0 ? 'until' : 'since'} ${e.n}`) }
+function tick() { const l = EVENTS().sort((a, b) => a.t - b.t), e = l.find(x => x.n === S.set.event) ?? l.find(x => x.t > Date.now()); if (!e) return; const s = Math.round((e.t - Date.now()) / 1000), a = Math.abs(s), p = n => String(n).padStart(2, '0'), d = Math.floor(a / 86400); $('bCount').innerHTML = `${s > 0 ? '\u2212' : '+'}<b>${d}</b>${d === 1 ? 'day' : 'days'}${innerWidth > 1525 ? `<b>${p(Math.floor(a / 3600) % 24)}</b>hrs<b>${p(Math.floor(a / 60) % 60)}</b>mins<b>${p(a % 60)}</b>s` : ''}`; const w = `Countdown: ${d} ${d === 1 ? 'day' : 'days'} ${s > 0 ? 'until' : 'since'} ${e.n}`; if ($('bCount').getAttribute('aria-label') !== w) { $('bCount').title = e.n; $('bCount').setAttribute('aria-label', w) } }
 setInterval(tick, 1000)
 menuButton($('bCount'), () => [...EVENTS().sort((a, b) => a.t - b.t).map(e => ({ t: e.n, s: new Date(e.t).toLocaleDateString(), on: S.set.event === e.n, go: () => { S.set.event = e.n; keep(); tick() } })), { t: 'Add Your Own Date\u2026', cut: true, go: dates }])
 export function dates() {
@@ -235,16 +254,12 @@ export function dates() {
 // ---- about, installing, working offline ----
 let install = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); install = e })
 function about() {
-  const d = dialog(`<h2>WarPig</h2><p>House elections on real terrain, and district drawing for all 50 states. Everything runs on this computer: no account, no ads, no tracking.</p><div class="row"><button class="go1" id="ins" ${install ? '' : 'hidden'}>Install as an App</button><button id="off">Keep All States Offline</button><button id="cd">Countdown Dates</button></div><p class="dim" id="offs"></p><h3>Shortcuts</h3><p>Arrows step through years. <b>D</b> draws, <b>M</b> margins, <b>S</b> source, <b>C</b> compare, <b>T</b> switches to Virginia, <b>B</b> shows streets, <b>L</b> the topographic map, <b>P</b> how each precinct votes, <b>N</b> population numbers, <b>3</b> tilts the map and raises the buildings, <b>Esc</b> goes back. While drawing: number keys choose a district, <b>0</b> erases, <b>Space</b> moves the map, <b>Ctrl + Z</b> undoes.</p><h3>Credits</h3>
-  <p>Inspired by <a href="https://map.jacksonjude.com" target="_blank" rel="noopener">JacksonJude\u2019s Election Map</a> and <a href="https://davesredistricting.org" target="_blank" rel="noopener">Dave\u2019s Redistricting</a>. Not affiliated with either.</p><p>Precincts, people and votes: Dave\u2019s Redistricting (<a href="https://github.com/dra2020/vtd_data" target="_blank" rel="noopener">vtd_data</a>, CC BY-SA 4.0), with data from VEST, Redistricting Data Hub, Steve Gerontakis with John Mifflin (2008), and Ryne Rohla/Decision Desk HQ (2012). The prepared state files here carry the same license and are never for sale. Votes from 2022 on: this data was obtained from the <a href="https://redistrictingdatahub.org" target="_blank" rel="noopener">Redistricting Data Hub</a>, and its own terms apply. Scoring formulas: dra-analytics (MIT).</p><p>House results through 2024: MIT Election Data and Science Lab, with a few slips corrected. 2026: <a href="https://earlyreturns.vikramrai.com" target="_blank" rel="noopener">Early Returns</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>), from Wikipedia\u2019s state pages and state election offices, as of December 23, 2026, checked against the states\u2019 own counts. Past district lines: Jeffrey B. Lewis, Brandon DeVine, Lincoln Pitcher and Kenneth C. Martis, UCLA. Census blocks, population, today\u2019s district lines and state shapes: US Census Bureau. Streets and buildings: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL), served by <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> in the <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> format. Terrain: <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">Mapterhorn</a>, US Geological Survey. Map engine: MapLibre (BSD-3). Type: Cabin, Roboto, and a trimmed Bree Serif renamed WarPig Head (OFL). Place marks: Maki by Mapbox (public domain). Icons: Lucide (ISC).</p><div class="row"><button data-x>Close</button></div>`)
-  d.querySelector('#ins').onclick = () => { install?.prompt(); install = null }; d.querySelector('#cd').onclick = dates
-  d.querySelector('#off').onclick = async e => {
-    const o = d.querySelector('#offs'), l = Object.keys(STATES), b = e.target, missed = []; b.disabled = true; let n = 0
-    try { const c = await caches.open(DATA); for (const s of l) { o.textContent = `Saving ${STATES[s]}, ${++n} of ${l.length}`; try { const get = async u => { if (!await c.match(u)) await c.add(u) }; await Promise.all(stateFiles(s).map(get)); const m = await (await c.match(`data/official/${s}.json`)).json(); await Promise.all(Object.keys(m).filter(k => m[k].b).map(k => get(`data/cuts/${s}-${k}.bin`))) } catch { missed.push(STATES[s]) } } o.textContent = missed.length ? `${l.length - missed.length} states are saved. ${missed.length === 1 ? missed[0] : `${missed.length} others`} didn\u2019t finish, so try again when the connection is better.` : 'All 50 states now work without internet. Census blocks and mountains outside Virginia, and streets and buildings everywhere, are kept as you look at them.' } catch { o.textContent = 'This browser isn\u2019t letting WarPig keep files. Install it as an app, or use a normal window.' }
-    b.disabled = false
-  }
+  const d = dialog(`<h2>WarPig</h2><p>Elections on real terrain, and district drawing for all 50 states. Everything runs on this computer: no account, no ads, no tracking.</p><p class="dim">Version ${VERSION}, ${RELEASED}</p><div class="row"><button class="go1" id="ins" ${install ? '' : 'hidden'}>Install as an App</button><button id="nw">What\u2019s New</button><button id="ks">Shortcuts</button><button id="off">Offline States</button><button id="cd">Countdown Dates</button><button id="rp">Report a Problem</button><button id="cr">Credits</button></div><p class="dim">Inspired by <a href="https://map.jacksonjude.com" target="_blank" rel="noopener">JacksonJude\u2019s Election Map</a> and <a href="https://davesredistricting.org" target="_blank" rel="noopener">Dave\u2019s Redistricting</a>. Not affiliated with either.</p><div class="row"><button data-x>Close</button></div>`)
+  const q = (k, f) => { d.querySelector(k).onclick = () => { d.close(); f() } }; q('#nw', async () => (await import('./help.js')).news()); q('#ks', help); q('#off', () => prefs('offline')); q('#rp', async () => (await import('./help.js')).report()); q('#cr', credits); d.querySelector('#ins').onclick = () => { install?.prompt(); install = null }; d.querySelector('#cd').onclick = dates
 }
-const DATA = 'data-2', stateFiles = s => [`data/lines/${s}.json`, `data/units/${s}.json`, `data/water/${s}.json`, `data/shapes/${s}.bin`, `data/official/${s}.json`, `data/blocks/${s}/i.json`, `data/people/${s}.json`, ...(S.set.hub ? [`data/recent/${s}.json`] : [])]
+export function credits() {
+  dialog(`<h2>Credits and sources</h2><p>Precincts, people and votes: Dave\u2019s Redistricting (<a href="https://github.com/dra2020/vtd_data" target="_blank" rel="noopener">vtd_data</a>, CC BY-SA 4.0), with data from VEST, Redistricting Data Hub, Steve Gerontakis with John Mifflin (2008), and Ryne Rohla/Decision Desk HQ (2012). The prepared state files here carry the same license and are never for sale. Votes from 2022 on: this data was obtained from the <a href="https://redistrictingdatahub.org" target="_blank" rel="noopener">Redistricting Data Hub</a>, and its own terms apply. Scoring formulas: dra-analytics (MIT).</p><p>House results through 2024: MIT Election Data and Science Lab, with a few slips corrected. 2026: <a href="https://earlyreturns.vikramrai.com" target="_blank" rel="noopener">Early Returns</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>), from Wikipedia\u2019s state pages and state election offices, as of December 23, 2026, checked against the states\u2019 own counts. Past district lines: Jeffrey B. Lewis, Brandon DeVine, Lincoln Pitcher and Kenneth C. Martis, UCLA. Census blocks, population, today\u2019s district lines and state shapes: US Census Bureau. Streets and buildings: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL), served by <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> in the <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> format. Terrain: <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">Mapterhorn</a>, US Geological Survey. Map engine: MapLibre (BSD-3). Type: Cabin, Roboto, and a trimmed Bree Serif renamed WarPig Head (OFL). Place marks: Maki by Mapbox (public domain). Icons: Lucide (ISC).</p><div class="row"><button data-x>Close</button></div>`)
+}
 if ('serviceWorker' in navigator && !location.search.includes('nosw')) navigator.serviceWorker.register('sw.js').then(r => {
   const first = !navigator.serviceWorker.controller, ready = w => { if (first || !navigator.serviceWorker.controller) return; const b = $('fresh'); b.hidden = false; b.onclick = () => { b.hidden = true; w.postMessage('go') } }
   if (r.waiting) ready(r.waiting); r.addEventListener('updatefound', () => { const w = r.installing; w.addEventListener('statechange', () => { if (w.state === 'installed') ready(w) }) })
@@ -283,13 +298,20 @@ export async function openHash() {
     if (!mine || JSON.stringify(S.edits) === JSON.stringify(e)) take(); else { const q = dialog(`<h2>Open this results map?</h2><p>It replaces your own, which has ${mine} changed ${mine === 1 ? 'seat' : 'seats'}.</p><div class="row"><button class="go1" id="k">Open</button><button data-x>Keep Mine</button></div>`); q.querySelector('#k').onclick = () => { q.close(); take() } }
   }
   if (h === 'note' || h.startsWith('hi=')) { history.replaceState(history.state, '', home()); h === 'note' ? compose() : letter(unpack(h.slice(3))); return }
-  if (STATES[h]) { await go(h); return true }
+  const m = /^([A-Z]{2})(?:-(\d{4}))?(?:-vs-(\d{4}))?(-districts)?(?:@([-\d.,]+))?$/.exec(h); if (!m || m[1] !== 'US' && !STATES[m[1]]) return
+  if (YEARS.includes(+m[2])) { S.year = +m[2]; S.cmp = YEARS.includes(+m[3]) && +m[3] < S.year ? +m[3] : null; S.src = 'past'; S.edit = null } if (m[4]) S.set.national = 'districts'
+  if (S.draw) await leaveDraw(); await go(m[1] === 'US' ? null : m[1]); if (m[5] && S.st) sm.goTo(m[5]); return true
+}
+// What shows first, when no link says otherwise
+async function opening() {
+  const o = S.set.open; if (location.search.includes('test')) return false; if (o === 'last' && S.drew) return resume().catch(() => false); if (o === 'va' || o === 'new') { await go('VA'); if (o === 'new') startDraw(); return true } return false
 }
 async function begin() {
-  await ready; await us.setup({ hover, tap: (a, e) => { if (S.edit && a[1] !== null) return edit(a, e); if (e.pointerType === 'mouse' || S.set.national === 'totals' && e.pointerType === '') go(a[0]); else hover(a, e, true) } })
+  dress(); await ready; await us.setup({ hover, tap: (a, e) => { if (S.edit && a[1] !== null) return edit(a, e); if (e.pointerType === 'mouse' || S.set.national === 'totals' && e.pointerType === '') go(a[0]); else hover(a, e, true) } })
   const link = () => openHash().catch(e => { if (e instanceof Told) return true; dialog(`<h2>That link didn\u2019t open</h2><p>${esc(e.message)}</p><div class="row"><button data-x>OK</button></div>`) })
-  dress(); tick(); const plain = !location.hash; if (!await link()) await paint(); addEventListener('hashchange', link); if (plain && !S.set.met && !location.search.includes('test')) welcome()
-  document.body.dataset.ready = 1; if (play.secret.length || play.days.length) setTimeout(async () => (await import('./badges.js')).check({ type: 'open' }), 2500)
+  tick(); const plain = !location.hash, met = S.set.met; if (!await link() && !(plain && await opening())) await paint(); addEventListener('hashchange', link)
+  document.body.dataset.ready = 1; setTimeout(() => $('boot')?.remove(), 400); if (location.search.includes('test')) S.seen = VERSION; else if (plain && !met) { S.seen = VERSION; welcome() } else if (S.seen !== VERSION) import('./help.js').then(h => h.news(S.seen)); setTimeout(() => import('./backup.js').then(b => b.begin()).catch(() => 0), 3000)
+  if (play.secret.length || play.days.length) setTimeout(async () => (await import('./badges.js')).check({ type: 'open' }), 2500)
   addEventListener('flown', async () => (await import('./badges.js')).check({ type: 'fly' })); addEventListener('peak', async () => (await import('./badges.js')).check({ type: 'peak' }))
   setTimeout(() => { import('./statemap.js').catch(() => 0) }, 1500)   // warm up, so the first state opens at once
   if ('launchQueue' in window) launchQueue.setConsumer(async p => { if (p.files?.length) openFile(await p.files[0].getFile()) })
