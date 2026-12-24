@@ -1,17 +1,17 @@
 // The Rules Checker: every state's law on drawing districts, and how today's map, or his own, measures up to it.
-import { S, STATES, load } from './model.js'
+import { S, STATES, EVERY, MORE, load } from './model.js'
 import { $, esc, note } from './ui.js'
 import { go, startDraw, drawPart } from './app.js'
 import { land, Plan, unrle, recut, plain, recent } from './plan.js'
 import { CREDIT } from './hub.js'
 import { KIND, NCSL, SCHOOL, rules, check, STATES_WITH } from './rules.js'
 const LEVELS = [['congress', 'Congress'], ['upper', 'State Senate'], ['lower', 'State House']], MARK = { yes: ['\u2713', 'Met'], no: ['\u2717', 'Not met'], ok: ['\u2022', 'Measured'], look: ['!', 'Worth a look'], ask: ['?', 'Needs a person'] }
-const WORDS = { LA: ['parish', 'parishes'], AK: ['borough', 'boroughs'], VA: ['county or city', 'counties and cities'] }, words = (st, title) => { const [county, counties] = WORDS[st] ?? ['county', 'counties']; return { state: STATES[st], county, counties, title } }
-const levelName = (st, l) => st === 'NE' && l !== 'congress' ? 'Legislature' : LEVELS.find(x => x[0] === l)[1], levels = st => LEVELS.filter(([l]) => !(l === 'lower' && st === 'NE')), away = (t, u) => u ? `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t), lower = t => t[0].toLowerCase() + t.slice(1)
+const WORDS = { LA: ['parish', 'parishes'], AK: ['borough', 'boroughs'], VA: ['county or city', 'counties and cities'], PR: ['municipio', 'municipios'] }, words = (st, title) => { const [county, counties] = WORDS[st] ?? ['county', 'counties']; return { state: STATES[st], county, counties, title } }
+const levelName = (st, l) => ({ NE: { upper: 'Legislature', lower: 'Legislature' }, DC: { upper: 'Wards' }, PR: { upper: 'Senate', lower: 'House' } })[st]?.[l] ?? LEVELS.find(x => x[0] === l)[1], levels = st => LEVELS.filter(([l]) => !(l === 'lower' && (st === 'NE' || st === 'DC') || l === 'congress' && MORE[st])), away = (t, u) => u ? `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t), lower = t => t[0].toLowerCase() + t.slice(1)
 const row = x => `<li class="${x.s}"><i title="${MARK[x.s][1]}" aria-label="${MARK[x.s][1]}">${MARK[x.s][0]}</i><div><b>${x.t}</b><span>${x.v}</span>${x.law ? `<small>${x.law}</small>` : ''}</div></li>`
 const tally = r => { const n = s => r.rows.filter(x => x.s === s).length; return [[n('yes'), 'met'], [n('no'), 'not met'], [n('ok') + n('look'), 'measured'], [n('ask'), n('ask') === 1 ? 'needs a person' : 'need a person']].filter(x => x[0]).map(x => x.join(' ')).join(', ') }
 const extra = (st, r) => { const soft = r.list.filter(x => !x[1]).map(([k]) => lower(KIND[k][0])); return [r.none ? `${STATES[st]} sets no rules of its own for ${r.level === 'congress' ? 'Congress' : 'its legislature'}. Federal law still applies.` : '', r.rank ? `${STATES[st]} ranks these: ${r.rank}.` : '', r.say ?? '', soft.length ? `Allowed, but not required: ${soft.join(', ')}.` : ''].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('') }
-const sources = (st, r) => `<p class="dim src">Sources: ${[...(r.law ?? []).map(([t, u]) => away(t, u)), away('Loyola Law School', SCHOOL(STATES[st])), away('National Conference of State Legislatures', NCSL)].join(', ')}. Checked December 2026. This isn\u2019t legal advice.</p>`
+const sources = (st, r) => `<p class="dim src">Sources: ${[...(r.law ?? []).map(([t, u]) => away(t, u)), ...(MORE[st] ? [] : [away('Loyola Law School', SCHOOL(STATES[st])), away('National Conference of State Legislatures', NCSL)])].join(', ')}. Checked December 2026. This isn\u2019t legal advice.</p>`
 const about = (st, level) => ({ ...rules(st, level), level })
 
 // ---- beside a drawing, checked again after every change ----
@@ -36,7 +36,7 @@ async function today(st, lv, tell) {   // today's real map, exact to the block, 
 export function book(st = at, to = 'state') { at = st; page = to; if (rules(at, level).one) level = 'upper'; B.hidden = false; draw(); B.querySelector(page === 'state' ? '[aria-pressed=true][data-st]' : 'h2')?.scrollIntoView({ block: 'nearest' }) }
 export const shut = () => { B.hidden = true; B.innerHTML = ''; turn++ }
 function draw() {
-  const top = B.querySelector('.pick')?.scrollTop ?? 0; B.innerHTML = `<div class="ph"><h2>Rules Checker</h2><div class="set" role="group" aria-label="View"><button data-page="state" aria-pressed="${page === 'state'}">One State</button><button data-page="all" aria-pressed="${page === 'all'}">All 50 States</button></div><button data-x aria-label="Close">\u2715</button></div>${page === 'all' ? table() : `<div class="split"><div class="pick" role="group" aria-label="State">${['VA', ...Object.keys(STATES).filter(k => k !== 'VA')].map(k => `<button data-st="${k}" aria-pressed="${k === at}"><span>${STATES[k]}</span></button>`).join('')}</div><div class="have"></div></div>`}`
+  const top = B.querySelector('.pick')?.scrollTop ?? 0; B.innerHTML = `<div class="ph"><h2>Rules Checker</h2><div class="set" role="group" aria-label="View"><button data-page="state" aria-pressed="${page === 'state'}">One State</button><button data-page="all" aria-pressed="${page === 'all'}">All 50 States</button></div><button data-x aria-label="Close">\u2715</button></div>${page === 'all' ? table() : `<div class="split"><div class="pick" role="group" aria-label="State">${['VA', ...EVERY.map(x => x[0]).filter(k => k !== 'VA')].map(k => `<button data-st="${k}" aria-pressed="${k === at}"><span>${STATES[k]}</span></button>`).join('')}</div><div class="have"></div></div>`}`
   if (page === 'state') { B.querySelector('.pick').scrollTop = top; one() }
 }
 async function one() {
@@ -56,6 +56,6 @@ function table() {   // who requires what, side by side
 }
 B.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset
-  if ('x' in d) shut(); else if (d.page) { page = d.page; draw() } else if (d.st) { at = d.st; if (rules(at, level).one || level === 'lower' && at === 'NE') level = 'upper'; draw() } else if (d.lv) { level = d.lv; draw() } else if (d.sort) { sort = sort === d.sort ? '' : d.sort; draw() } else if (d.open) { at = d.open; page = 'state'; if (rules(at, level).one) level = 'upper'; draw(); B.querySelector('.pick [aria-pressed=true]').scrollIntoView({ block: 'center' }) }
+  if ('x' in d) shut(); else if (d.page) { page = d.page; draw() } else if (d.st) { at = d.st; if (rules(at, level).one || level === 'lower' && (at === 'NE' || at === 'DC')) level = 'upper'; draw() } else if (d.lv) { level = d.lv; draw() } else if (d.sort) { sort = sort === d.sort ? '' : d.sort; draw() } else if (d.open) { at = d.open; page = 'state'; if (rules(at, level).one) level = 'upper'; draw(); B.querySelector('.pick [aria-pressed=true]').scrollIntoView({ block: 'center' }) }
   else if ('draw' in d) { const st = at, lv = level; shut(); if (S.st !== st || S.draw) await go(st); await startDraw({ level: lv }); if (S.draw) open() }
 })

@@ -1,11 +1,11 @@
 // Keeps WarPig working without internet. Change VERSION with every release, and DATA only when files in data/ change.
-const VERSION = '1.6.0', APP = `app-${VERSION}`, DATA = 'data-2', LAND = 'terrain', ROADS = 'streets', MAPS = 'tiles.openfreemap.org'
-const CORE = ['./', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', ...['head', 'cabin', 'cabin-bold', 'roboto', 'roboto-medium', 'roboto-italic'].map(f => `fonts/${f}.woff2`), 'js/levels.json', ...['app', 'model', 'results', 'ui', 'side', 'cards', 'story', 'charts', 'national', 'statemap', 'controls', 'draw', 'plan', 'scores', 'extras', 'topo', 'kit', 'goals', 'course', 'badges', 'play', 'looks', 'ask', 'tiles', 'pack', 'shape', 'blocks', 'lean', 'streets', 'rules', 'law', 'houses', 'mvt', 'counts', 'hub', 'icons', 'details', 'prefs', 'backup', 'offline', 'help'].map(f => `js/${f}.js`), ...['geo', 'maplibre-gl', 'maplibre-gl-worker'].map(f => `lib/${f}.js`)]
+const VERSION = '1.7.0', APP = `app-${VERSION}`, DATA = 'data-2', LAND = 'terrain', ROADS = 'streets', MAPS = 'tiles.openfreemap.org'
+const CORE = ['./', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', ...['head', 'cabin', 'cabin-bold', 'roboto', 'roboto-medium', 'roboto-italic'].map(f => `fonts/${f}.woff2`), 'js/levels.json', ...['app', 'model', 'results', 'ui', 'side', 'cards', 'story', 'charts', 'national', 'statemap', 'controls', 'draw', 'plan', 'scores', 'extras', 'topo', 'kit', 'goals', 'course', 'badges', 'play', 'looks', 'ask', 'tiles', 'pack', 'shape', 'blocks', 'lean', 'streets', 'rules', 'law', 'houses', 'mvt', 'counts', 'hub', 'icons', 'details', 'prefs', 'backup', 'offline', 'help', 'shade', 'compare', 'atlas', 'mymaps', 'files', 'words', 'tour', 'lock'].map(f => `js/${f}.js`), ...['geo', 'maplibre-gl', 'maplibre-gl-worker'].map(f => `lib/${f}.js`)]
 const START = ['data/votes/H2026.json', 'data/votes/H2024.json', 'data/lines/2026.json']   // what the first screen needs, so it comes with the update itself
-const FIRST = [...START, 'data/states.json', 'data/sizes.json', 'data/counties.json', 'data/relief.webp', 'data/seats.json', 'data/lines/VA.json', 'data/lines/VA-history.json', 'data/units/VA.json', 'data/water/VA.json', 'data/towns.json', 'data/people/VA.json', 'data/odds.bin', 'data/shapes/VA.bin', 'data/official/VA.json', ...['c2021', 'upper', 'lower'].map(k => `data/cuts/VA-${k}.bin`), 'data/blocks/VA/i.json', 'data/blocks/VA/ids.bin', 'data/terrain/index.json']
+const FIRST = [...START, 'data/states.json', 'data/sizes.json', 'data/counties.json', 'data/relief.webp', 'data/seats.json', 'data/lines/VA.json', 'data/lines/VA-history.json', 'data/units/VA.json', 'data/water/VA.json', 'data/towns.json', 'data/people/VA.json', 'data/more/VA.json', 'data/tribal.json', 'data/odds.bin', 'data/shapes/VA.bin', 'data/official/VA.json', ...['c2021', 'upper', 'lower'].map(k => `data/cuts/VA-${k}.bin`), 'data/blocks/VA/i.json', 'data/blocks/VA/ids.bin', 'data/terrain/index.json']
 const ALL = 'data/all.json', MARK = 'all-1'   // every election and Virginia's older lines, in one download. Change MARK when any of them change
 self.addEventListener('install', e => e.waitUntil((async () => { const d = await caches.open(DATA); await (await caches.open(APP)).addAll(CORE.map(u => new Request(u, { cache: 'reload' }))); for (const u of START) if (!await d.match(u)) await d.add(u) })()))
-self.addEventListener('activate', e => e.waitUntil((async () => { for (const k of await caches.keys()) if (![APP, DATA, LAND, ROADS].includes(k)) await caches.delete(k); const d = await caches.open(DATA); for (const u of ['data/house.json', 'data/results.json', 'data/results-2026.json', 'data/lines/NY.json']) await d.delete(u); await self.clients.claim() })()))
+self.addEventListener('activate', e => e.waitUntil((async () => { for (const k of await caches.keys()) if (![APP, DATA, LAND, ROADS].includes(k)) await caches.delete(k); const d = await caches.open(DATA); for (const u of ['data/house.json', 'data/results.json', 'data/results-2026.json', 'data/lines/NY.json']) await d.delete(u); if (!await d.match('data/more/VA.json')) for (const u of ['data/sizes.json', 'data/towns.json']) await d.delete(u); await self.clients.claim() })()))
 // The rest arrives quietly, once the page has settled: Virginia's data, its census blocks, then its mountains
 async function fill() {
   const d = await caches.open(DATA), l = await caches.open(LAND), get = async (box, u) => { if (!await box.match(u)) await box.add(u).catch(() => 0) }, some = async (box, list) => { for (let i = 0; i < list.length; i += 4) await Promise.all(list.slice(i, i + 4).map(u => get(box, u))) }
@@ -24,11 +24,22 @@ async function street(e, r, u) {
   const fresh = async () => { const got = await fetch(r); if (got.ok) { const copy = got.clone(); e.waitUntil((async () => { await box.put(key, copy); if (++since > 150) { since = 0; const all = await box.keys(); for (const k of all.slice(0, Math.max(0, all.length - 3000))) await box.delete(k) } })().catch(() => 0)) } return got }
   const hit = await box.match(key); if (!part) return fresh().catch(x => { if (hit) return hit; throw x }); return hit && (!old(hit) || !navigator.onLine) ? hit : fresh().catch(x => { if (hit) return hit; throw x })
 }
+// Mountains have a spare. If Mapterhorn doesn't answer, the same land comes from the Terrain Tiles on AWS: four small squares make one of its large ones. Those aren't kept, so Mapterhorn's sharper ones fill in later
+const SPARE = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium'; let down = 0
+async function spare(u) {
+  const [z, x, y] = /\/(\d+)\/(\d+)\/(\d+)\.webp$/.exec(u.pathname).slice(1).map(Number), c = new OffscreenCanvas(512, 512), g = c.getContext('2d')
+  await Promise.all([0, 1, 2, 3].map(async i => { const r = await fetch(`${SPARE}/${z + 1}/${2 * x + (i & 1)}/${2 * y + (i >> 1)}.png`); if (!r.ok) throw Error('no terrain'); g.drawImage(await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), (i & 1) * 256, (i >> 1) * 256) }))
+  self.clients.matchAll().then(l => l.forEach(p => p.postMessage('spare'))); return new Response(await c.convertToBlob({ type: 'image/png' }), { headers: { 'content-type': 'image/png' } })
+}
+async function heights(r, u) {
+  if (Date.now() < down) return spare(u).catch(() => fetch(r)); let late
+  try { const got = await Promise.race([fetch(r), new Promise((_, no) => { late = setTimeout(() => no(Error('slow')), 9000) })]); if (got.status < 500 && got.status !== 429) return got; throw Error(got.status) } catch (x) { if (!navigator.onLine || r.signal?.aborted) throw x; down = Date.now() + 6e4; return spare(u) } finally { clearTimeout(late) }
+}
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url); if (r.method !== 'GET' || r.cache === 'no-store') return; if (u.host === MAPS) return e.respondWith(street(e, r, u))
   const mine = u.origin === location.origin, land = u.host === 'tiles.mapterhorn.com' || u.pathname.includes('/data/terrain/') && u.pathname.endsWith('.webp'); if (!mine && !land) return
   e.respondWith((async () => {
     const name = land ? LAND : u.pathname.includes('/data/') ? DATA : APP, box = await caches.open(name), hit = await box.match(r, { ignoreSearch: mine }) ?? (r.mode === 'navigate' ? await box.match('./') : null); if (hit) return hit
-    const got = await (name === DATA ? fetch(r.url, { cache: 'no-store' }) : fetch(r)); if (got.ok) { const copy = got.clone(); e.waitUntil(box.put(r, copy).catch(() => 0)) } return got
+    const got = await (name === DATA ? fetch(r.url, { cache: 'no-store' }) : mine ? fetch(r) : heights(r, u)); if (got.ok && (mine || got.url)) { const copy = got.clone(); e.waitUntil(box.put(r, copy).catch(() => 0)) } return got
   })())
 })

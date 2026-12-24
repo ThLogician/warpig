@@ -1,11 +1,12 @@
 // The details panel: the numbers for a district, the state, or whatever is under the pointer, in the order he chose. A second one can sit below the first.
 import { S, STATES, SHADE, lead, keep } from './model.js'
-import { $, esc, num, pct, signed, dialog } from './ui.js'
+import { $, esc, num, pct, signed, dialog, word } from './ui.js'
 import { shares, votesOf, voteName, pviText, lean, recent } from './plan.js'
 import { icon } from './icons.js'
+import { way, fetchMore, money } from './shade.js'
 import * as dr from './draw.js'
 const LEVELS = [['district', 'Current District'], ['state', 'Whole State'], ['county', 'County under the pointer'], ['unit', 'Precinct under the pointer'], ['block', 'Block under the pointer']]
-export const PARTS = { off: 'Off ideal', shape: 'Shape scores and counties split', pvi: 'PVI', votes: 'Votes', vap: 'Voting-age people', land: 'The land', all: 'Everyone' }
+export const PARTS = { off: 'Off ideal', shape: 'Shape scores and counties split', pvi: 'PVI', votes: 'Votes', vap: 'Voting-age people', land: 'The land', all: 'Everyone', cvap: 'Citizens of voting age', life: 'Education, income and density' }
 let seen = -1, block = -1
 export const forget = () => { seen = -1; block = -1 }, panes = () => S.set.panes.split(',').filter(k => LEVELS.some(l => l[0] === k)).slice(0, 2), watching = k => panes().includes(k)
 // Which parts show, and in what order. A part added in a later version shows up at the end.
@@ -15,18 +16,18 @@ export const pieceOf = g => { const { L } = dr, t = L.bk?.got.get(L.bk.chunkOf(g
 export const pviOf = l => { const { L } = dr, A = L.u.votes['16_PRES'], B = L.u.votes['20_PRES'], s = v => l.reduce((n, i) => n + v[i], 0); return A && B ? pviText(lean([s(A[0]), s(A[1]), s(B[0]), s(B[1])])) : '\u2013' }
 export const ground = l => { const { L } = dr, [lo, hi, avg, slope] = L.u.land; let a = 0, z = -1e9, b = 1e9, h = 0, s = 0; for (const i of l) { const w = L.u.area[i] || 1; a += w; h += avg[i] * w; s += slope[i] * w; if (hi[i] > z) z = hi[i]; if (lo[i] < b) b = lo[i] } return l.length ? [['Highest point', `${num(z)} ft`], ['Lowest point', `${num(b)} ft`], ['Average height', `${num(h / a)} ft`], ['Average slope', `${(s / a / 10).toFixed(1)}\u00B0`]] : [] }
 function about(lv) {   // who and what one panel is about: its name, its totals, its precincts, and any rows of its own
-  const { L, P } = dr, u = L.u, into = dr.current()
-  if (lv === 'state') return { head: STATES[L.st], l: [...Array(L.n).keys()], x: P.t.reduce((a, b) => ({ pop: a.pop + b.pop, dem: a.dem + b.dem, rep: a.rep + b.rep, all: a.all + b.all, vap: a.vap.map((v, i) => v + b.vap[i]), tot: a.tot.map((v, i) => v + b.tot[i]) })) }
-  if (lv === 'block' && block >= 0) { const q = pieceOf(block); if (q) { const [vd, vr, vt] = votesOf(L, P.vote, P.shift), place = q.t.place[block - q.t.first]; return { head: esc(dr.blockName(block)), l: [q.u], x: { pop: q.v[0], dem: vd[q.u] * q.w, rep: vr[q.u] * q.w, all: vt[q.u] * q.w, vap: q.v.slice(7), tot: q.v.slice(0, 7) }, own: `<tr><td>Census number<td class="long">${L.bk.id(block)}</tr>${place ? `<tr><td>Place<td>${esc(L.bk.places[place - 1].replace('~', ''))}</tr>` : ''}<tr><td>District<td>${esc(dr.title(P.of(q.u, block)))}</tr>` } } }
-  if (lv === 'district' || lv === 'block' || seen < 0) { const l = []; for (let i = 0; i < L.n; i++) if (P.d[i] === into) l.push(i); return { head: `District ${esc(dr.title(into))}`, l, x: P.t[into], k: into } }
+  const { L, P } = dr, u = L.u, into = dr.current(), sum = l => a => { let s = 0; for (const i of l) s += a[i]; return s }, all = [...Array(L.n).keys()]   // add: totals of any lists with one number for each precinct
+  if (lv === 'state') return { add: sum(all), head: STATES[L.st], l: [...Array(L.n).keys()], x: P.t.reduce((a, b) => ({ pop: a.pop + b.pop, dem: a.dem + b.dem, rep: a.rep + b.rep, all: a.all + b.all, vap: a.vap.map((v, i) => v + b.vap[i]), tot: a.tot.map((v, i) => v + b.tot[i]) })) }
+  if (lv === 'block' && block >= 0) { const q = pieceOf(block); if (q) { const [vd, vr, vt] = votesOf(L, P.vote, P.shift), place = q.t.place[block - q.t.first]; return { add: a => a[q.u] * q.w, head: esc(dr.blockName(block)), l: [q.u], x: { pop: q.v[0], dem: vd[q.u] * q.w, rep: vr[q.u] * q.w, all: vt[q.u] * q.w, vap: q.v.slice(7), tot: q.v.slice(0, 7) }, own: `<tr><td>Census number<td class="long">${L.bk.id(block)}</tr>${place ? `<tr><td>Place<td>${esc(L.bk.places[place - 1].replace('~', ''))}</tr>` : ''}<tr><td>District<td>${esc(dr.title(P.of(q.u, block)))}</tr>` } } }
+  if (lv === 'district' || lv === 'block' || seen < 0) { const l = []; for (let i = 0; i < L.n; i++) if (P.d[i] === into) l.push(i); return { add: a => P.tally(a)[into], head: `District ${esc(dr.title(into))}`, l, x: P.t[into], k: into } }
   const l = lv === 'county' ? L.byCounty[u.county[seen]] : [seen], [vd, vr, vt] = votesOf(L, P.vote, P.shift), s = a => l.reduce((n, i) => n + a[i], 0)
-  return { head: esc(lv === 'county' ? u.counties[u.county[seen]] : dr.name(seen)), l, x: { pop: s(u.pop[0]), dem: s(vd), rep: s(vr), all: s(vt), vap: u.vap.map(s), tot: u.pop.map(s) } }
+  return { add: sum(l), head: esc(lv === 'county' ? u.counties[u.county[seen]] : dr.name(seen)), l, x: { pop: s(u.pop[0]), dem: s(vd), rep: s(vr), all: s(vt), vap: u.vap.map(s), tot: u.pop.map(s) } }
 }
 const row = (n, v, more = '') => `<tr><td>${n}<td${more}>${v}</tr>`, groups = v => ['White', 'Hispanic', 'Black', 'Asian', 'Native', 'Pacific'].map((n, i) => row(n, pct(v[i + 1] / (v[0] || 1) * 100))).join('')
 const MAKE = {   // each part: rows for the table at the top, or a section of its own
   off: ({ x, k }) => { if (!k) return null; const d = x.pop - dr.P.fair(k); return { rows: row('Off ideal', `${Math.round(d) ? (d > 0 ? '+' : '\u2212') + num(Math.abs(d)) : '0'} (${signed(x.off * 100, 2)}%)`, Math.abs(x.off) > dr.limit() / 2 ? ' class="warn"' : '') } },
-  shape: ({ x, k }) => k && { rows: row('Reock', x.reock.toFixed(3)) + row('Polsby-Popper', x.polsby.toFixed(3)) + row('Counties split', x.split) },
-  pvi: ({ l, k }) => ({ rows: `<tr><td title="Next to the whole country, 2016 and 2020">PVI<td>${k ? pviText(dr.P.pvi()?.[k]) : pviOf(l)}</tr>` }),
+  shape: ({ x, k }) => k && { rows: row(word('reock', 'Reock'), x.reock.toFixed(3)) + row(word('polsby', 'Polsby-Popper'), x.polsby.toFixed(3)) + row('Counties split', x.split) },
+  pvi: ({ l, k }) => ({ rows: `<tr><td>${word('pvi', 'PVI')}<td>${k ? pviText(dr.P.pvi()?.[k]) : pviOf(l)}</tr>` }),
   votes: ({ x }) => {
     const { P } = dr, two = x.dem + x.rep, all = S.set.two === 'all' ? Math.max(x.all, two) : two, more = Math.round(x.all - two), p = v => pct(v / (all || 1) * 100)
     return { h: `${voteName(P.vote)}${P.shift ? `, shifted ${lead(P.shift)}` : ''}`, html: `<div class="vb"><span style="width:${all ? x.dem / all * 100 : 50}%;background:${SHADE.D[1]}">${p(x.dem)}</span>${all > two + .5 ? `<span style="width:${(all - two) / all * 100}%;background:#6c6e74"></span>` : ''}<span class="r" style="background:${SHADE.R[1]}">${p(x.rep)}</span></div><div class="fine">${num(x.dem)} to ${num(x.rep)}${all === two ? ' (two-party)' : ''}${more > 0 ? `, ${num(more)} other` : ''}${recent(P.vote) ? '<br>Votes: Redistricting Data Hub' : ''}</div>` }
@@ -34,6 +35,11 @@ const MAKE = {   // each part: rows for the table at the top, or a section of it
   vap: ({ x }) => ({ h: 'Voting age, 2020', html: `<table>${groups(x.vap)}</table>` }),
   land: ({ l }) => ({ h: 'The land', html: `<table>${ground(l).map(([n, v]) => row(n, v)).join('')}</table>` }),
   all: ({ x }) => ({ h: 'Everyone, 2020', html: `<table>${groups(x.tot)}</table>` }),
+  cvap: ({ add }) => { const c = dr.L.u.cvap; return c ? { h: `Citizens of voting age, ${dr.L.u.cv ?? '2020\u20132024'}`, html: `<table>${row('Citizens', num(add(c[0])))}${groups(c.map(add))}</table>` } : null },
+  life: ({ add }) => {
+    const { L, P } = dr, v = (k, o) => { const w = way(L, k, o ?? {}), n = w.value(w.need.map(add)); return n === null ? '\u2013' : n }, p = n => n === '\u2013' ? n : pct(n * 100), d = v('dense'), more = L.more ? row('Bachelor\u2019s degree or more', p(v('edu'))) + row('Middle household\u2019s income', v('inc') === '\u2013' ? '\u2013' : money(v('inc'))) : L.noMore ? '' : (L.asked ??= fetchMore(L).then(() => { if (dr.L === L && dr.P) info() }, () => { L.noMore = 1 }), row('Schooling and income', 'Loading'))
+    return { h: 'Education, income and density', html: `<table>${more}${row('People per square mile', d === '\u2013' ? d : d < 10 ? d.toFixed(1) : num(d))}${row('Adults who voted', p(v('turnout', { vote: P.vote })), ` title="${esc(voteName(P.vote))}"`)}</table>` }
+  },
 }
 function pane(lv, i, of) {
   const a = about(lv), parts = chosen().on.map(k => MAKE[k]?.(a)).filter(Boolean); let out = `<table>${row('People', num(a.x.pop))}${a.own ?? ''}`, open = true

@@ -1,6 +1,6 @@
 // The flat national map: states or districts over shaded relief, with small-state buttons. Also the lines every state view is drawn from: districts since 1789, and counties as they were.
 import { S, STATES, FIPS, load, congress } from './model.js'
-import { now, races, main, stateFill, fill, REDREW, within } from './results.js'
+import { now, races, main, stateFill, fill, REDREW, within, mapOf } from './results.js'
 import { geoAlbersUsa, geoPath, feature, mesh } from '../lib/geo.js'
 import { $ } from './ui.js'
 const svg = $('us'), path = geoPath(), SMALL = ['NH', 'VT', 'MA', 'RI', 'CT', 'NJ', 'DE', 'MD'], ASPECT = 975 / 610, AREA = { ...FIPS, 11: 'DC' }
@@ -39,7 +39,7 @@ const version = async (st, n) => {
   if (n < 95) { const l = (await load('data/past/i.json'))[st]?.findLast(v => v[0] <= n); return l && load(`data/past/${st}-${l[1]}.json`) }
   if (n > 119) { if (REDREW.includes(st)) return (await load('data/lines/2026.json'))[st]; n = 119 } const f = await load(`data/lines/${st}.json`), k = Object.keys(f).find(k => { const [a, b] = k.split('_').map(Number); return n >= a && n <= b }); return k && f[k]
 }
-export async function lines(st, n = congress(now().y)) { const v = await version(st, n); return v && unpack(v) }
+export async function lines(st, n) { if (n === undefined) { const q = mapOf(st); if (q) return q.geo; n = congress(now().y) } const v = await version(st, n); return v && unpack(v) }
 export async function whole(st, n = congress(now().y)) { const v = await version(st, n); return v && rim(v) }
 // Counties as they were that year: { geo, edge, names }
 export async function counties(st, y = now().y) { const l = (await load('data/cty/i.json'))[st]; if (!l) return null; const v = await load(`data/cty/${st}-${l.findLast(a => a <= y) ?? l[0]}.json`); return { geo: unpack(v), edge: rim(v), names: v.n } }
@@ -59,7 +59,7 @@ export function unpack(v) {
 }
 let shown = null
 async function districts() {
-  const y = now().y, all = await Promise.all(Object.keys(STATES).map(async s => [s, await lines(s, congress(y)).catch(() => null)])); if (y !== now().y || shown === y) return
+  const tag = () => `${now().y}|${now().chart?.m ? Object.keys(STATES).map(s => mapOf(s)?.t ?? '').join() : ''}`, y = tag(); if (shown === y) return; const all = await Promise.all(Object.keys(STATES).map(async s => [s, await lines(s).catch(() => null)])); if (y !== tag() || shown === y) return
   // the projection expects outer rings to run clockwise
   const turn = g => ({ type: 'MultiPolygon', coordinates: g.coordinates.map(p => p.map((r, i) => { let a = 0; for (let j = 0, k = r.length - 1; j < r.length; k = j++) a += (r[j][0] - r[k][0]) * (r[j][1] + r[k][1]); return (a > 0) === (i === 0) ? r : r.slice().reverse() })) })
   $('gD').innerHTML = all.map(([s, g]) => g ? g.features.map(f => `<path class="ds" data-s="${s}" data-d="${f.properties.d}" d="${geo(turn(f.geometry)) ?? ''}"/>`).join('') : '').join(''); shown = y

@@ -4,7 +4,7 @@ import { now, tones, five, FIRST, dye, party, PARTY, OFFICE, PLACES, ORDER, last
 import { $, esc, num, dialog, open, say, save, shut } from './ui.js'
 import { paint, prefs, startEdit } from './app.js'
 import { newParty } from './cards.js'
-const when = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }), count = c => Object.keys(c.e).length
+const when = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }), count = c => Object.keys(c.e).length + Object.keys(c.m ?? {}).length
 export async function library() {
   let l; try { l = await charts.all() } catch { return dialog('<h2>My Results Maps</h2><p>This browser isn\u2019t letting WarPig save maps. A private window does that.</p><div class="row"><button data-x>OK</button></div>') }
   const d = dialog(`<h2>My Results Maps</h2>${l.length ? `<div class="scroll"><table class="maps"><tr><th>Name<th>Updated<th>Starts From<th>Changes<th></tr>${l.map(c => `<tr><td><button data-o="${c.id}">${esc(c.name)}</button><td>${when(c.updated)}<td>${OFFICE[c.k]} ${c.y}<td>${count(c)}<td><button class="del" data-del="${c.id}" aria-label="Delete ${esc(c.name)}">\u2715</button></tr>`).join('')}</table></div>` : '<p>Nothing here yet. Press Copy to start from the results on screen, then click a seat to change it.</p>'}<p class="dim">They save by themselves, on this computer, and go in your backups. Files saved from JacksonJude\u2019s site open here too.</p><div class="row"><button class="go1" id="nw">New Map</button><button id="op">Open a File\u2026</button><button data-x>Close</button></div>`)
@@ -26,7 +26,9 @@ export function fresh() {   // a new map from any election
 
 // ---- links: the whole map is inside ----
 const pipe = async (b, s) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(s)).arrayBuffer()), b64 = u => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''), un64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
-export async function link(c = S.chart) { const { k, y, e, p, n, name } = c; return `${location.origin}${location.pathname}#e=${b64(await pipe(new TextEncoder().encode(JSON.stringify({ k, y, e, p, n, name })), new CompressionStream('deflate-raw')))}` }
+// Someone else doesn't have his drawings, so in a link or a file their districts become plain leads
+const flat = c => { if (!c.m) return c.e; const o = {}; for (const s of Object.keys(PLACES)) { const l = plain({ k: c.k, y: c.y, chart: { ...c, e: {} } }, s); if (l[0]?.mine) for (const r of l) o[id(s, r.d)] = r.w ? Math.round(r.m * 100) / 100 * (r.w === 'D' ? 1 : -1) : 0; else if (c.o) for (const r of plain({ k: c.k, y: c.y }, s)) o[id(s, r.d)] = 'off' } return { ...o, ...c.e } }
+export async function link(c = S.chart) { const { k, y, p, n, name } = c, e = flat(c); return `${location.origin}${location.pathname}#e=${b64(await pipe(new TextEncoder().encode(JSON.stringify({ k, y, e, p, n, name })), new CompressionStream('deflate-raw')))}` }
 export async function fromLink(s) { return tidyChart(JSON.parse(new TextDecoder().decode(await pipe(un64(s), new DecompressionStream('deflate-raw'))))) }
 export async function keepOne(c) { const all = await charts.all().catch(() => []), n = c.name; for (let i = 2; all.some(x => x.name === c.name && x.id !== c.id); i++) c.name = `${n} ${i}`.slice(0, 60); await charts.put(c).catch(lost); S.edit = null; show(c); return c }
 
@@ -53,6 +55,7 @@ export function fromJude(text, j, file = '') {   // null if it isn't one of his
 }
 const BACK = Object.fromEntries(Object.entries(CODE).filter(([a]) => a !== 'INDGEN').map(([a, b]) => [b, a])), cell = v => /[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : String(v)
 export function toJude(c = S.chart) {   // the same map as one of his files, for opening on his site
+  if (c.m) c = { ...c, e: flat(c), m: undefined, o: undefined }
   const ref = { k: c.k, y: c.y, chart: c }, all = Object.keys(PLACES).flatMap(s => plain(ref, s)), wide = Object.values(c.e).some(v => v?.c), date = dayOf(c.y), day = `${date.getMonth() + 1}/${date.getDate()}/${date.getFullYear()}`, code = p => BACK[p] ?? 'INDGEN', out = [], by = c.k === 'H' || c.k === 'P' ? 1 : .01
   const head = { H: 'date,region,district,candidate,party,voteshare,order,flip', P: 'date,region,disabled,candidate,party,percent,order,flip', S: 'date,region,class,special,runoff,offyear,disabled,candidate,party,voteshare,order,flip', G: 'date,region,special,runoff,offyear,disabled,candidate,party,voteshare,order,flip' }[c.k]
   for (const r of all) {

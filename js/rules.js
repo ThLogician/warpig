@@ -1,6 +1,7 @@
 // What the law asks of a district map in every state, and how a map measures up. Facts and arithmetic only; law.js puts it on the screen.
 // Criteria follow the National Conference of State Legislatures' table, Loyola Law School's state pages and the laws themselves. Checked December 2026.
 import { Score } from './plan.js'
+import { duo } from './model.js'
 export const NCSL = 'https://www.ncsl.org/elections-and-campaigns/2020-redistricting-criteria'
 export const SCHOOL = name => `https://redistricting.lls.edu/state/${name.toLowerCase().replace(/ /g, '-')}/#criteria`
 
@@ -72,6 +73,9 @@ const R = {
   WI: { C: '-', L: 'GKS', law: [['Wisconsin Constitution, art. IV, §§ 4 and 5']], L1: 'Assembly districts follow county, town, ward or precinct lines. Three of them make one Senate district.' },
   WY: { L: 'GKSI', law: [['Wyoming Constitution, art. 3, §§ 3 and 49']], L1: 'These are principles a legislative committee adopts. Two House districts make one Senate district.' },
 }
+// Not states, so the counts and the table of all fifty leave them out
+Object.defineProperty(R, 'DC', { value: { L: 'GK', pop: [5], law: [['Code of the District of Columbia, § 1–1011.01', 'https://code.dccouncil.gov/us/dc/council/code/sections/1-1011.01']], L1: 'Ward lines follow census tracts as closely as they can. A larger difference in people needs a reason, such as keeping a neighborhood together. A plan can’t weaken the voting strength of minority citizens.' } })
+Object.defineProperty(R, 'PR', { value: { L: 'GK', law: [['Constitution of Puerto Rico, art. III, §§ 3 and 4', 'https://law.justia.com/constitution/puerto-rico/article-iii/section-4/']], L1: 'Districts are built, as far as practicable, from population and means of communication. A board of three redraws them after each census. Every Senate district holds five House districts.' } })
 // The rules for one state and kind of map: [letter, required?] in the state's own order where it ranks them
 export function rules(st, level) {
   const r = R[st], C = level === 'congress', s = C ? r.C : r.L, x = r[C ? 'C1' : 'L1'], none = !s || s === '-'
@@ -97,7 +101,7 @@ export function flow(P, Q) {   // people in each pair of old and new districts, 
 }
 const both = l => l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : `${l[0]}`
 const fair = P => { const d = P.t.slice(1); return d.some(x => !(x.dem + x.rep)) ? null : Score.partisan(P.statewide().v, d.map(x => x.dem / (x.dem + x.rep))) }
-const num = n => Math.round(n).toLocaleString('en-US'), pct = (v, k = 1) => `${v.toFixed(k)}%`, plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many ?? one + 's'}`, tilt = v => Math.abs(v * 100) < .05 ? 'even' : `${pct(Math.abs(v * 100))} toward ${v > 0 ? 'Republicans' : 'Democrats'}`
+const num = n => Math.round(n).toLocaleString('en-US'), pct = (v, k = 1) => `${v.toFixed(k)}%`, plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many ?? one + 's'}`, tilt = v => Math.abs(v * 100) < .05 ? 'even' : `${pct(Math.abs(v * 100))} toward ${duo[v > 0 ? 'R' : 'D'][2]}`
 
 // Every row: s is yes, no, ok (measured, as good as today's map), look (measured, worse than today's map, or close to a limit) or ask (a person has to judge)
 export function check(P, real, st, level, words = {}) {

@@ -1,5 +1,5 @@
 // A state's precincts and one map drawn on them: people, votes, borders and scores. No screen code in here.
-import { S, load, shapes } from './model.js'
+import { S, load, shapes, duo, MORE } from './model.js'
 import { areas } from './pack.js'
 import { locator, shapeOf, boxOf, lineAt, around } from './shape.js'
 import { blocks } from './blocks.js'
@@ -145,7 +145,7 @@ export const pviText = v => v === null || v === undefined ? '\u2013' : Math.abs(
 const parts = k => k.slice(4).split('+')
 // Votes from 2022 on sit in files of their own, with their own terms (see hub.js). recent: is this one of them, or a blend with one in it?
 export const recent = k => typeof k === 'string' && (k.startsWith('mix:') ? parts(k) : [k]).some(x => /^(\d\d-)?2[2-9]_/.test(x))
-export async function newer(L) { if (L.newer) return; const r = await load(`data/recent/${L.st}.json`); if (r.n !== L.n) throw Error('these do not match'); Object.assign(L.u.votes, r.votes); L.newer = true }
+export async function newer(L) { if (L.newer || MORE[L.st]) { L.newer = true; return } let r = await load(`data/recent/${L.st}.json`); if (r.box) r = await (await import('./lock.js')).unseal(r.box); if (r.n !== L.n) throw Error('these do not match'); Object.assign(L.u.votes, r.votes); L.newer = true }
 // Newest first, blends ahead of single races, and the big offices ahead of the rest
 const RANK = ['COMP', 'PRES', 'SEN', 'GOV', 'CONG']
 export const inOrder = l => { const y = k => +k.split('_')[0].slice(-2), r = k => { const i = RANK.indexOf(k.split('_').slice(1).join('_')); return i < 0 ? 9 : i }; return l.map((k, i) => [k, i]).sort(([a, i], [b, j]) => y(b) - y(a) || r(a) - r(b) || i - j).map(x => x[0]) }
@@ -165,5 +165,5 @@ export function votesOf(L, key, shift) {
 }
 const OFFICE = { PRES: 'President', SEN: 'US Senate', GOV: 'Governor', LTG: 'Lt. Governor', AG: 'Attorney General', CONG: 'US House', COMP: 'blend', SOS: 'Secretary of State', TREAS: 'Treasurer', AUD: 'Auditor', SEN_ROFF: 'US Senate runoff', SEN_SPEC: 'US Senate special', AG_ROFF: 'Attorney General runoff', CMPTR: 'Comptroller', PUBLND: 'Lands Commissioner', SCC: 'Chief Justice', ...Object.fromEntries([1, 2, 3, 5, 6].map(n => ['SC' + n, `Supreme Court ${n}`])) }
 export const voteParts = k => k.startsWith('mix:') ? parts(k).map(voteName).join(', ') : ''
-export const voteName = k => { if (k.startsWith('mix:')) return `Your blend of ${parts(k).length}`; const [y, ...r] = k.split('_'), o = r.join('_'); return o === 'COMP' ? `20${y.replace('-', '\u201320')} blend` : `20${y} ${OFFICE[o] ?? r.join(' ').toLowerCase()}` }
+export const voteName = k => { if (duo.votes[k]) return duo.votes[k]; if (k.startsWith('mix:')) return `Your blend of ${parts(k).length}`; const [y, ...r] = k.split('_'), o = r.join('_'); return o === 'COMP' ? `20${y.replace('-', '\u201320')} blend` : `20${y} ${OFFICE[o] ?? r.join(' ').toLowerCase()}` }
 export { Score }

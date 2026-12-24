@@ -1,5 +1,5 @@
 // Election results for every office: what's on screen, how it's counted and colored, and his own changes to it. No page code in here.
-import { S, STATES, SHADE, TOSS, TIE, OFF, group, dayOf, load, keep, cmpWas, charts } from './model.js'
+import { S, STATES, duo, SHADE, TOSS, TIE, OFF, group, dayOf, load, keep, cmpWas, charts } from './model.js'
 export const OFFICE = { P: 'President', S: 'Senate', G: 'Governor', H: 'House' }, ORDER = ['P', 'S', 'G', 'H']   // the order T steps through
 const each = (a, b, by) => Array.from({ length: Math.floor((b - a) / by) + 1 }, (_, i) => a + i * by)
 const ALL = { P: each(1788, 2024, 4), H: each(1788, 2026, 2), G: each(1914, 2026, 1).filter(y => y !== 1957 && y !== 1961), S: [...each(1914, 2026, 2), 1923, 1933, 1937, 1941, 1949, 1957, 1961, 1975, 1983, 1991, 1993, 2013, 2017].sort((a, b) => a - b) }
@@ -7,7 +7,7 @@ const ALL = { P: each(1788, 2024, 4), H: each(1788, 2026, 2), G: each(1914, 2026
 export const yearsOf = (k = S.k) => (k === 'S' || k === 'G') && !S.set.cycle ? ALL[k].filter(y => y % 2 === 0) : ALL[k]
 export const last = k => ALL[k].at(-1), prior = (k, y) => ALL[k][ALL[k].indexOf(y) - 1], nearest = (k, y) => { const l = yearsOf(k); return l.findLast(x => x <= y) ?? l[0] }
 export const congress = y => (y - 1786) / 2
-export const PLACES = { ...STATES, DC: 'District of Columbia' }
+export const PLACES = { ...STATES, DC: STATES.DC }; Object.defineProperty(PLACES, 'PR', { value: STATES.PR })
 // Land that was part of another state at the time votes with it: Maine with Massachusetts, West Virginia with Virginia
 export const within = (st, y) => st === 'WV' && y < 1863 ? 'VA' : st === 'ME' && y < 1820 ? 'MA' : st === 'KY' && y < 1792 ? 'VA' : st
 
@@ -33,7 +33,7 @@ const SHORT = { KN: 'American', CU: 'Const. Union', SD: 'S. Democratic', DR: 'De
 export function label(p) {
   const { k, y, chart } = now(), own = chart?.n?.[p]; if (own) return own; if (k === 'P' && !S.cmp && F['P' + y]) { if (!faces.has(y)) { const m = {}; for (const [s, l] of Object.entries(F['P' + y])) if (s !== '_') for (const r of l) for (const c of r[2]) if (c[3] || r[2].indexOf(c) < 1) (m[c[2]] ??= {})[c[1]] = (m[c[2]][c[1]] ?? 0) + 1; faces.set(y, m) } const l = Object.entries(faces.get(y)[p] ?? {}).sort((a, b) => b[1] - a[1]); if (l.length === 1 && p !== 'O' && p !== 'U') return l[0][0] } return chart?.p?.[p]?.n ?? SHORT[p] ?? party(p)
 }
-export const party = (p, form = 0) => S.chart?.p?.[p]?.n ?? PARTY[p]?.[form] ?? p
+export const party = (p, form = 0) => S.chart?.p?.[p]?.n ?? (S.draw?.st === 'PR' ? duo[p]?.[1 + form] : null) ?? PARTY[p]?.[form] ?? p
 export const leadOf = (w, a) => !w || a === 0 ? 'Tossup' : `${w === 'D' || w === 'R' ? w : party(w)} +${a.toFixed(1)}`
 // Who stands where on the ring: Democrats and their forerunners from the left, Republicans and theirs from the right, everyone else between
 const SIDE = 'D DR DRJ AF SD NU FS LB PO GB PG FL AB SO G I U O PB LO RJ L SR AI RF SV LR UN CU KN AM OP CV DRK DRC W DRA NR F R'.split(' ')
@@ -66,6 +66,7 @@ const HOW = { r: 'Decided in a runoff', f: 'Final count, after ranked-choice rou
 const day = d => { const [y, m, n] = d.split('-').map(Number); return new Date(y, m - 1, n).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) }
 export const longDay = day
 export function how(r) {   // a line or two about how it was decided, when it wasn't simply November's count
+  if (r.mine && !r.edited) return `From your map \u201C${r.mine.name}\u201D${r.name && r.name !== String(r.d) ? `, district ${r.name}` : ''}`
   const t = r.t ?? {}, o = []; if (r.edited) return ''; if (t.s) o.push(t.d ? `Special election, ${day(t.d)}` : 'Special election'); if (t.r) o.push(HOW.r + (t.r !== true ? `. ${t.r}` : '')); if (t[1]) o.push(`First choices, before the ranked-choice rounds. Final: ${t[1]}`); for (const k of ['f', 'p', 'leg', 'none', 'out', 'n', 'q']) if (t[k]) o.push(HOW[k])
   if (t.i && !S.set.ballot) o.push(`Ran as an independent and sat with the ${party(r.w, 1)}`); if (t.b && !S.set.ballot) o.push(`On the ballot: ${party(t.b)}`); if (r.n > 1) o.push(`Chose ${r.n} members together`); if (!r.total && !t.n && !t.leg && !t.none && !t.out && r.k === 'H') o.push('Unopposed, so no vote was held'); return o.join('. ')
 }
@@ -78,7 +79,10 @@ function changed(r, e) {
   if (e.c) { const c = e.c.map(([n, p, v]) => [n, n, p, v]).sort((a, b) => b[3] - a[3]), m = c.length > 1 ? c[0][3] - c[1][3] : 100; return { ...r, c, total: 100, base: r.total, share: true, w: m > 0 ? c[0][2] : null, m, only: null, wins: null, who: c[0][1], full: c[0][0], edited: true, pair: 0 } }
   return { ...r, w: e.m ? e.w : null, m: e.m, only: null, wins: null, edited: true, bare: true }
 }
-export const plain = (ref, st) => { const l = past(ref.k, ref.y, st); if (!ref.chart) return l; const e = ref.chart.e, done = l.map(r => { const v = e[id(st, r.d, r.k)]; return v === undefined ? r : changed(r, v) }); for (const [i, v] of Object.entries(ref.chart.x ?? {})) if (i.slice(0, 2) === st && !l.length) done.push(changed({ st, d: 0, k: ref.k, y: ref.y, n: 1, total: 0, c: [], t: {} }, v)); return done }
+// His own district maps, standing in for a state: each map's id, and what atlas.js worked out about it
+export const drawn = new Map(), mapOf = (st, ref = now()) => { const i = ref.chart?.m?.[st]; return i ? drawn.get(i) : undefined }
+const fromMap = (ref, st, q) => { const by = ref.chart.v ?? '20_PRES', key = `${by}${S.set.two}`; q.races ??= {}; return q.races[key] ??= (q.v[by] ?? Object.values(q.v)[0]).map(([D, R, all], i) => { const w = D === R ? null : D > R ? 'D' : 'R', two = D + R, t = S.set.two === 'two' ? two : Math.max(all, two), c = [['Democratic', 'Democratic', 'D', D], ['Republican', 'Republican', 'R', R]].sort((a, b) => b[3] - a[3]); return { st, d: i + 1, k: 'H', y: ref.y, n: q.seats?.[i] ?? 1, total: Math.max(all, two), c, t: {}, w, wins: null, m: two ? Math.abs(D - R) / t * 100 : 0, only: null, who: c[0][1], full: c[0][0], pair: S.set.two === 'two' ? two : 0, ev: null, sp: false, mine: q, name: q.names[i + 1] } }) }
+export const plain = (ref, st) => { const q = mapOf(st, ref), l = q ? fromMap(ref, st, q) : ref.chart?.o && ref.chart.m ? [] : past(ref.k, ref.y, st); if (!ref.chart) return l; const e = ref.chart.e, done = l.map(r => { const v = e[id(st, r.d, r.k)]; return v === undefined ? r : changed(r, v) }); for (const [i, v] of Object.entries(ref.chart.x ?? {})) if (i.slice(0, 2) === st && !l.length) done.push(changed({ st, d: 0, k: ref.k, y: ref.y, n: 1, total: 0, c: [], t: {} }, v)); return done }
 const sharesOf = r => { if (r.only) return { [r.only]: 100 }; if (r.bare) return r.w ? { [r.w]: (100 + r.m) / 2, [r.w === 'D' ? 'R' : 'D']: (100 - r.m) / 2 } : { D: 50, R: 50 }; const o = {}, t = r.pair || r.total; for (const q of r.c) if (!r.pair || q[2] === 'D' || q[2] === 'R') o[q[2]] = (o[q[2]] ?? 0) + q[3] / t * 100; return o }
 export { sharesOf }
 // How far a race moved between two maps, and toward whom
@@ -94,6 +98,7 @@ export function races(st) {
   return l.map(r => ({ ...r, flip: !r.off && !!r.w && flipped(r, l) }))
 }
 function flipped(r, l) {   // did this seat change parties?
+  if (r.mine) return false
   const { k, y, st } = r, p = prior(k, y); if (!p) return false; if (k === 'H') { const o = past(k, p, st), was = o.length === l.length && o.find(x => x.d === r.d); return !!was && was.n === r.n && was.w !== r.w }
   if (k === 'P') { const o = past(k, p, st).find(x => x.d === r.d); return !!o?.w && o.w !== r.w } if (k === 'G') { const w = past(k, p, st).at(-1)?.w ?? held(st, p, k)[0]?.w; return !!w && w !== r.w }
   const then = [...past(k, p, st).map(x => x.w), ...held(st, p, k).map(x => x.w)], stay = held(st, y, k).map(x => x.w); for (const w of stay) { const i = then.indexOf(w); if (i >= 0) then.splice(i, 1) } if (l.length > 1) return !then.includes(r.w); return then.length > 0 && !then.includes(r.w)
@@ -157,7 +162,7 @@ export function shift(points, p, sts) {   // toward one party, everywhere he's l
 const fresh = () => Math.random().toString(36).slice(2, 10)
 export async function start(ref = now(), name) {   // a new map, from whatever is on screen
   const all = await charts.all().catch(() => []), base = name ?? (ref.chart ? `${ref.chart.name} copy` : `My ${ref.y} ${OFFICE[ref.k]} map`); let n = base; for (let i = 2; all.some(c => c.name === n); i++) n = `${base} ${i}`; const t = Date.now()
-  const c = { id: fresh(), name: n.slice(0, 60), k: ref.k, y: ref.y, e: { ...(ref.chart?.e ?? {}) }, ...(ref.chart?.p ? { p: structuredClone(ref.chart.p) } : {}), ...(ref.chart?.n ? { n: { ...ref.chart.n } } : {}), created: t, updated: t }; await charts.put(c).catch(() => 0); show(c); return c
+  const c = { id: fresh(), name: n.slice(0, 60), k: ref.k, y: ref.y, e: { ...(ref.chart?.e ?? {}) }, ...(ref.chart?.p ? { p: structuredClone(ref.chart.p) } : {}), ...(ref.chart?.n ? { n: { ...ref.chart.n } } : {}), ...(ref.chart?.m ? { m: { ...ref.chart.m }, v: ref.chart.v, ...(ref.chart.o ? { o: 1 } : {}) } : {}), created: t, updated: t }; await charts.put(c).catch(() => 0); show(c); return c
 }
 export function show(c) { flush(); S.chart = c; S.mine = c?.id ?? null; S.src = c ? 'mine' : 'past'; if (c) { S.k = c.k; S.year = c.y; S.cmp = null } keep() }
 // A results map from a file, a link or another tab: keep what makes sense, or nothing
@@ -165,9 +170,13 @@ const num = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi, word = (v, 
 const good = v => v === 'off' || num(v, -100, 100) || v && typeof v === 'object' && (Array.isArray(v.c) ? v.c.length > 0 && v.c.length <= 24 && v.c.every(q => Array.isArray(q) && word(q[0], 60) && isParty(q[1]) && num(q[2], 0, 100)) : isParty(v.w) && num(v.m, 0, 100))
 export function tidyChart(c) {
   if (!c || !ALL[c.k]?.includes(c.y) || typeof c.e !== 'object') return null; const e = Object.fromEntries(Object.entries(c.e ?? {}).filter(([k, v]) => /^[A-Z]{2}(-(\d{1,2}|AL|S))?$/.test(k) && PLACES[k.slice(0, 2)] && good(v)).slice(0, 900)), t = v => num(v, 1, 9e15) ? v : Date.now()
+  const m = c.k === 'H' && c.m && typeof c.m === 'object' ? Object.fromEntries(Object.entries(c.m).filter(([s, i]) => STATES[s] && typeof i === 'string' && /^[\w-]{1,40}$/.test(i))) : null, more = m ? { m, v: ['20_PRES', '16_PRES', '16-20_COMP', '08_PRES'].includes(c.v) ? c.v : '20_PRES', ...(c.o ? { o: 1 } : {}) } : {}
   const p = Object.fromEntries(Object.entries(c.p ?? {}).filter(([k, v]) => isParty(k) && word(v?.n, 40) && /^#[0-9a-f]{6}$/i.test(v.c)).slice(0, 12)), n = Object.fromEntries(Object.entries(c.n ?? {}).filter(([k, v]) => isParty(k) && word(v, 40)))
-  return { id: typeof c.id === 'string' && /^[\w-]{1,40}$/.test(c.id) ? c.id : fresh(), name: String(c.name ?? 'My results map').slice(0, 60), k: c.k, y: c.y, e, ...(Object.keys(p).length ? { p } : {}), ...(Object.keys(n).length ? { n } : {}), created: t(c.created), updated: t(c.updated) }
+  return { id: typeof c.id === 'string' && /^[\w-]{1,40}$/.test(c.id) ? c.id : fresh(), name: String(c.name ?? 'My results map').slice(0, 60), k: c.k, y: c.y, e, ...more, ...(Object.keys(p).length ? { p } : {}), ...(Object.keys(n).length ? { n } : {}), created: t(c.created), updated: t(c.updated) }
 }
+// The files on screen, and his own district maps if he's put some together
+export const prepare = async () => { await need(...wanted()); for (const r of [now(), other()]) if (r?.chart?.m && Object.entries(r.chart.m).some(([, i]) => !drawn.has(i))) await (await import('./atlas.js')).gather(r.chart) }
+export const whole = () => wanted().every(got1) && [now(), other()].every(r => !r?.chart?.m || Object.values(r.chart.m).every(i => drawn.has(i)))
 // ---- the start: his map, if that's what he was looking at, and the elections on screen ----
 dye()
 export const ready = (async () => {
