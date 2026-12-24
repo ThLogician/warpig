@@ -20,7 +20,7 @@ export async function land(st) {
   const city = unrle(u.city), byCity = [[], ...u.cities.map(() => [])]; city.forEach((c, i) => byCity[c].push(i))
   let rims; const rim = i => { if (!rims) { rims = Array.from({ length: n }, () => []); const b = u.borders; for (let k = 0; k < b.length; k += 3) { rims[b[k]].push([b[k + 1], b[k + 2]]); if (b[k + 1] >= 0) rims[b[k + 1]].push([b[k], b[k + 2]]) } } return rims[i] }   // each neighbor, and how long the shared border is
   const L = { st, u, n, t, isle, city, byCity, rim, find: (x, y) => Math.max(-1, find(x, y)), inBox, near, edge, byCounty, total: u.pop[0].reduce((a, b) => a + b, 0), at: i => [u.xy[i * 2] / 1e4, u.xy[i * 2 + 1] / 1e4], index: new Map(u.ids.map((k, i) => [k, i])), shape: i => shapeOf(t, i), box: (i, b) => boxOf(t, i, b) }
-  if (S.set.hub) await newer(L).catch(() => 0); SETS.set(st, L); if (SETS.size > 3) SETS.delete(SETS.keys().next().value)
+  if (FRESH.includes(st)) await fresh(L).catch(() => 0); if (S.set.hub) await newer(L).catch(() => 0); SETS.set(st, L); if (SETS.size > 3) SETS.delete(SETS.keys().next().value)
   return L
 }
 export const lineOf = (L, keep) => { const c = [], { right, left } = L.t; for (let a = 0; a < right.length; a++) if (keep(right[a], left[a])) c.push(lineAt(L.t, [a])); return { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: c } } }
@@ -143,8 +143,13 @@ export class Plan {   // seats: how many members each district elects, for the f
 export const lean = ([a, b, c, d]) => a + b && c + d ? (a / (a + b) + c / (c + d)) * 50 - 51.54 : null
 export const pviText = v => v === null || v === undefined ? '\u2013' : Math.abs(v) < .5 ? 'Even' : `${v > 0 ? 'D' : 'R'}+${Math.round(Math.abs(v))}`
 const parts = k => k.slice(4).split('+')
+// November 2026, for the states whose precincts can be lined up with the ones here. L.guess marks the precincts whose lines have changed since 2020, where the votes are an estimate
+export const FRESH = 'LA MD MS NM SC VT'.split(' ')
+async function fresh(L) { const r = await load(`data/new/${L.st}.json`); if (r.n !== L.n) return; L.u.votes = { ...L.u.votes, ...r.votes }; L.guess = Uint8Array.from(unrle(r.g)); L.thanks = r.credit }
+export const guessed = (L, i, k) => !!L.guess && /(^|\+|:)26_/.test(k) && !!L.guess[i < L.n ? i : L.bk?.of(i - L.n)]
+export const late = k => typeof k === 'string' && (k.startsWith('mix:') ? parts(k) : [k]).some(x => +x.slice(0, 2) > 21)   // challenges keep to the votes they were solved with
 // Votes from 2022 on sit in files of their own, with their own terms (see hub.js). recent: is this one of them, or a blend with one in it?
-export const recent = k => typeof k === 'string' && (k.startsWith('mix:') ? parts(k) : [k]).some(x => /^(\d\d-)?2[2-9]_/.test(x))
+export const recent = k => typeof k === 'string' && (k.startsWith('mix:') ? parts(k) : [k]).some(x => /^(\d\d-)?2[2-5]_/.test(x))
 export async function newer(L) { if (L.newer || MORE[L.st]) { L.newer = true; return } let r = await load(`data/recent/${L.st}.json`); if (r.box) r = await (await import('./lock.js')).unseal(r.box); if (r.n !== L.n) throw Error('these do not match'); Object.assign(L.u.votes, r.votes); L.newer = true }
 // Newest first, blends ahead of single races, and the big offices ahead of the rest
 const RANK = ['COMP', 'PRES', 'SEN', 'GOV', 'CONG']

@@ -10,7 +10,7 @@ export const dayOf = y => { const d = new Date(y, 10, 1); d.setDate(1 + (8 - d.g
 export const dateIn = d => { const p = n => String(n).padStart(2, '0'), m = p(d.getMonth() + 1), a = p(d.getDate()), y = d.getFullYear(); return { 0: `${m}/${a}/${y}`, 1: `${a}/${m}/${y}`, 2: `${y}/${m}/${a}` }[S.set.date] }
 
 // ---- choices, remembered in this browser ----
-export const VERSION = '1.7.0', RELEASED = 'December 24, 2026'
+export const VERSION = '1.8.0', RELEASED = 'December 24, 2026'
 const KEY = 'warpig', saved = (() => { try { return JSON.parse(localStorage[KEY] || '{}') } catch { return {} } })()
 export const S = {
   k: 'H', year: LAST, want: LAST, st: null, src: 'past', cmp: null, edit: null, pick: 'D', draw: null, mine: null, tones: {},

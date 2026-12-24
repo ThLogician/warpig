@@ -8,13 +8,13 @@ import { towns } from './rules.js'
 import { CREDIT } from './hub.js'
 import * as Score from './scores.js'
 const GROUPS = ['White', 'Hispanic', 'Black', 'Asian', 'Native', 'Pacific'], q = v => /[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v ?? '', sheet = rows => rows.map(r => r.map(q).join()).join('\n') + '\n', file = s => dr.M.name.replace(/[\\/:*?"<>|]/g, '') + s
-// People, votes and land for each precinct, with its district. Votes from 2022 on stay out: their owner's terms don't let them be passed around
+// People, votes and land for each precinct, with its district. Votes from 2022 to 2024 stay out: their owner's terms don't let them be passed around
 export function precincts() {
   const { L, P } = dr, u = L.u, miles = milesOf(L), votes = Object.keys(u.votes).filter(k => !recent(k)), town = []; for (let i = 0; i < u.city.length; i += 2) town[u.city[i]] = u.cities[u.city[i + 1]]
   const per = (t, a) => a ? [[t, i => a[0][i]], ...GROUPS.map((g, j) => [`${t}: ${g}`, i => a[j + 1][i]])] : [], cols = [
     ['GEOID20', i => u.ids[i]], ['Precinct', i => u.names[i]], ['County', i => u.counties[u.county[i]]], ...(town.length ? [['City or town', i => town[i] ?? '']] : []), ['District', i => { const o = P.split.get(i); return o ? [...new Set(o.d)].map(k => k ? dr.title(k) : 'none').join(' and ') : P.d[i] ? dr.title(P.d[i]) : '' }], ['Split', i => P.split.has(i) ? 'yes' : ''],
     ...per(u.adjusted ? 'People, adjusted' : 'People', u.pop), ...(u.raw ? [['People, as counted', i => u.raw[i]]] : []), ...per('Voting age', u.vap), ...per('Citizens of voting age', u.cvap),
-    ...votes.flatMap(k => [[duo.D[1], 0], [duo.R[1], 1], ['All votes', 2]].map(([t, j]) => [`${voteName(k)}: ${t}`, i => u.votes[k][j][i]])),
+    ...votes.flatMap(k => [[duo.D[1], 0], [duo.R[1], 1], ['All votes', 2]].map(([t, j]) => [`${voteName(k)}: ${t}`, i => u.votes[k][j][i]])), ...(L.guess ? [['2026 votes are an estimate', i => L.guess[i] ? 'yes' : '']] : []),
     ['Square miles', i => miles[i].toFixed(3)], ...(u.land ? [['Lowest point, feet', 0], ['Highest point, feet', 1], ['Average height, feet', 2]].map(([t, j]) => [t, i => u.land[j][i]]) : []), ...(u.land ? [['Average slope, degrees', i => (u.land[3][i] / 10).toFixed(1)]] : []), ['Longitude', i => (u.xy[2 * i] / 1e4).toFixed(4)], ['Latitude', i => (u.xy[2 * i + 1] / 1e4).toFixed(4)],
   ]
   save(file(' precincts.csv'), sheet([cols.map(c => c[0]), ...Array.from({ length: L.n }, (_, i) => cols.map(c => c[1](i)))]), 'text/csv'); say(`${num(L.n)} precincts, ${cols.length} columns`)

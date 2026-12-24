@@ -1,7 +1,7 @@
 // The details panel: the numbers for a district, the state, or whatever is under the pointer, in the order he chose. A second one can sit below the first.
 import { S, STATES, SHADE, lead, keep } from './model.js'
 import { $, esc, num, pct, signed, dialog, word } from './ui.js'
-import { shares, votesOf, voteName, pviText, lean, recent } from './plan.js'
+import { shares, votesOf, voteName, pviText, lean, recent, guessed } from './plan.js'
 import { icon } from './icons.js'
 import { way, fetchMore, money } from './shade.js'
 import * as dr from './draw.js'
@@ -30,7 +30,7 @@ const MAKE = {   // each part: rows for the table at the top, or a section of it
   pvi: ({ l, k }) => ({ rows: `<tr><td>${word('pvi', 'PVI')}<td>${k ? pviText(dr.P.pvi()?.[k]) : pviOf(l)}</tr>` }),
   votes: ({ x }) => {
     const { P } = dr, two = x.dem + x.rep, all = S.set.two === 'all' ? Math.max(x.all, two) : two, more = Math.round(x.all - two), p = v => pct(v / (all || 1) * 100)
-    return { h: `${voteName(P.vote)}${P.shift ? `, shifted ${lead(P.shift)}` : ''}`, html: `<div class="vb"><span style="width:${all ? x.dem / all * 100 : 50}%;background:${SHADE.D[1]}">${p(x.dem)}</span>${all > two + .5 ? `<span style="width:${(all - two) / all * 100}%;background:#6c6e74"></span>` : ''}<span class="r" style="background:${SHADE.R[1]}">${p(x.rep)}</span></div><div class="fine">${num(x.dem)} to ${num(x.rep)}${all === two ? ' (two-party)' : ''}${more > 0 ? `, ${num(more)} other` : ''}${recent(P.vote) ? '<br>Votes: Redistricting Data Hub' : ''}</div>` }
+    return { h: `${voteName(P.vote)}${P.shift ? `, shifted ${lead(P.shift)}` : ''}`, html: `<div class="vb"><span style="width:${all ? x.dem / all * 100 : 50}%;background:${SHADE.D[1]}">${p(x.dem)}</span>${all > two + .5 ? `<span style="width:${(all - two) / all * 100}%;background:#6c6e74"></span>` : ''}<span class="r" style="background:${SHADE.R[1]}">${p(x.rep)}</span></div><div class="fine">${num(x.dem)} to ${num(x.rep)}${all === two ? ' (two-party)' : ''}${more > 0 ? `, ${num(more)} other` : ''}${recent(P.vote) ? '<br>Votes: Redistricting Data Hub' : ''}${/26_/.test(P.vote) && dr.L.guess ? '<br>By 2020 precinct. Where lines have changed since, votes are estimated' : ''}</div>` }
   },
   vap: ({ x }) => ({ h: 'Voting age, 2020', html: `<table>${groups(x.vap)}</table>` }),
   land: ({ l }) => ({ h: 'The land', html: `<table>${ground(l).map(([n, v]) => row(n, v)).join('')}</table>` }),

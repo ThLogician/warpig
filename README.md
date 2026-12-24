@@ -8,7 +8,7 @@ American elections since 1788 on real terrain, and district drawing for all 50 s
 
 ## What it does
 
-- **Explore.** Every election for President and the House since 1788, and for the Senate and governor since 1914. See them by state, by county and by district, on the counties and districts of that year. Play through the years, chart them, or compare any two. Up close, today's lines are exact to the census block. One tap shades every precinct by how it voted, from 2008 to 2024.
+- **Explore.** Every election for President and the House since 1788, and for the Senate and governor since 1914. See them by state, by county and by district, on the counties and districts of that year. Play through the years, chart them, or compare any two. Up close, today's lines are exact to the census block. One tap shades every precinct by how it voted, from 2008 to 2024, and in November 2026 for six states so far.
 - **Make your own results.** Copy any election, then give states away, type every candidate's share, or add a party. Keep as many as you like. Maps saved on JacksonJude's site open here, and yours can be saved as his files.
 - **See the land.** Shaded relief everywhere. A topographic map with elevation colors, contour lines, ridgelines and rivers. Satellite photos. A street map, day or night, with parks, places and buildings. Tilt any state into 3D and the buildings stand up with it, on every background, or fly over Virginia.
 - **Draw.** Paint congressional, state senate, state house or any other districts by county, city, precinct or census block. All 8,174,955 blocks of the 2020 Census are here, so a precinct can be split, and real maps open exactly as the law draws them. It all works in 3D too: tap a building to paint the place it stands on. Start from today's map, a blank one, or the lines used in any election since 1976.
@@ -29,7 +29,7 @@ Every choice is in Settings: a dark or light look, larger text, the opening scre
 
 There is no account and no tracking, and your maps never leave your own browser unless you share them. "Save Everything to a File" makes a backup. Precinct and block assignment files open here and in Dave's Redistricting, split precincts included.
 
-Three parts of the background come from other sites as you look around: streets and 3D buildings from OpenFreeMap, only while Streets or 3D is on, satellite photos from the US Geological Survey, only while Satellite is on, and terrain outside Virginia from Mapterhorn. If Mapterhorn doesn't answer, the same land comes from the Terrain Tiles on AWS instead.
+Three parts of the background come from other sites as you look around: streets and 3D buildings from OpenFreeMap, only while Streets or 3D is on, satellite photos from the US Geological Survey, only while Satellite is on, and terrain outside Virginia from Mapterhorn. If Mapterhorn doesn't answer, the same land comes from the Terrain Tiles on AWS instead. If the street service doesn't, main roads, rivers and towns that come with WarPig stand in for it.
 
 ## Run it yourself
 
@@ -43,7 +43,8 @@ WarPig isn't affiliated with any of these projects.
 | --- | --- | --- |
 | Ideas and layout | [JacksonJude's Election Map](https://map.jacksonjude.com) and [Dave's Redistricting](https://davesredistricting.org) | None of their code or art is used, except the scoring formulas below |
 | Precinct shapes, people and votes (`data/units`) | [Dave's Redistricting, vtd_data](https://github.com/dra2020/vtd_data) version 08 (DC 07, Puerto Rico 06), with data from VEST, Redistricting Data Hub, Steve Gerontakis with John Mifflin (2008) and Ryne Rohla/Decision Desk HQ (2012) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See `data/LICENSE.md` |
-| Votes from 2022 on (`data/recent`) | This data was obtained from the [Redistricting Data Hub](https://redistrictingdatahub.org), by way of Dave's vtd_data | [Its own terms](https://redistrictingdatahub.org/terms-and-conditions/): noncommercial, nonpartisan, not for gerrymandering, not for sale, and each person has to agree first. See `data/LICENSE.md` |
+| Votes from 2022 to 2024 (`data/recent`) | This data was obtained from the [Redistricting Data Hub](https://redistrictingdatahub.org), by way of Dave's vtd_data | [Its own terms](https://redistrictingdatahub.org/terms-and-conditions/): noncommercial, nonpartisan, not for gerrymandering, not for sale, and each person has to agree first. See `data/LICENSE.md` |
+| November 2026 votes by precinct (`data/new`): Louisiana, Maryland, Mississippi, New Mexico, South Carolina and Vermont | [MIT Election Data and Science Lab](https://github.com/MEDSL/2026-elections-official) and [OpenElections](https://github.com/openelections), from state election offices, fitted to Dave's precincts | CC BY-SA 4.0, like the precincts. See `data/LICENSE.md` |
 | Scoring formulas (`js/scores.js`) | [dra-analytics](https://github.com/dra2020/dra-analytics) | MIT |
 | President, Senate, governor, county returns, and the House before 1976 (`data/votes`) | [zachzc3/politics](https://github.com/zachzc3/politics), which gathers Carlos Algara and Sharif Amlani, MIT Election Data and Science Lab, Bernard Tamas, Mapping Early American Elections, A New Nation Votes and Wikipedia. Also [FiveThirtyEight](https://github.com/fivethirtyeight/election-results), Early Returns and [congress-legislators](https://github.com/unitedstates/congress-legislators) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), because parts of it are. See `data/LICENSE.md` |
 | House results, 1976 to 2024 (`data/votes`) | [MIT Election Data and Science Lab](https://doi.org/10.7910/DVN/IG0UN2), U.S. House 1976–2024, with slips corrected (see `data/LICENSE.md`) | CC0 |
@@ -57,6 +58,7 @@ WarPig isn't affiliated with any of these projects.
 | Education and income (`data/more`) | US Census Bureau, American Community Survey 2020–2024 | Public domain |
 | Satellite photos | [USGS The National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map) | Public domain |
 | Streets and buildings | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [OpenMapTiles](https://openmaptiles.org) and [OpenFreeMap](https://openfreemap.org) | [ODbL](https://opendatacommons.org/licenses/odbl/) for the data, CC BY 4.0 for the tile design |
+| Spare main roads (`data/roads`), used only if the street service is down or there's no internet | US Census Bureau, TIGER/Line 2025 | Public domain |
 | Icons (`js/icons.js`) | [Lucide](https://lucide.dev) | ISC, with parts from Feather under MIT. See `lib/lucide-LICENSE.txt` |
 | Place marks on the street map | [Maki](https://labs.mapbox.com/maki-icons/) | CC0 |
 | What each state's law asks | [National Conference of State Legislatures](https://www.ncsl.org/elections-and-campaigns/2020-redistricting-criteria), [Loyola Law School](https://redistricting.lls.edu) and the laws themselves, checked December 2026 | Facts, in our own words |

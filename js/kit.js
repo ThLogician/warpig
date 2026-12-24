@@ -3,13 +3,13 @@ import { versions } from './model.js'
 import { $, esc, num, dialog, say } from './ui.js'
 import * as sm from './statemap.js'
 import * as dr from './draw.js'
-import { voteName, unrle, recent, inOrder } from './plan.js'
+import { voteName, unrle, late, inOrder } from './plan.js'
 import { startDraw } from './app.js'
 const close = '<button data-x>Close</button>'
 
 // ---- a blend of elections ----
 export function blend() {
-  const { L, P } = dr, all = inOrder(Object.keys(L.u.votes).filter(k => !k.endsWith('_COMP') && (!dr.M.ch || !recent(k)))), on = new Set(P.vote.startsWith('mix:') ? P.vote.slice(4).split('+') : all.filter(k => /_PRES$/.test(k)).slice(0, 2))
+  const { L, P } = dr, all = inOrder(Object.keys(L.u.votes).filter(k => !k.endsWith('_COMP') && (!dr.M.ch || !late(k)))), on = new Set(P.vote.startsWith('mix:') ? P.vote.slice(4).split('+') : all.filter(k => /_PRES$/.test(k)).slice(0, 2))
   const d = dialog(`<h2>Build a blend</h2><p class="dim">One race can be skewed by its candidates. A blend averages several, and each counts the same no matter how many people voted.</p><div style="columns:2 220px">${all.map(k => `<label style="display:flex;align-items:center;gap:10px;min-height:44px;margin:0;color:var(--ink)"><input type="checkbox" value="${k}" ${on.has(k) ? 'checked' : ''}>${voteName(k)}</label>`).join('')}</div><div class="row"><button class="go1" id="k">Use This Blend</button><button data-x>Cancel</button></div>`)
   const list = () => [...d.querySelectorAll('input:checked')].map(x => x.value), k = d.querySelector('#k'), look = () => { k.disabled = list().length < 2 }; d.onchange = look; look()
   k.onclick = () => { dr.setVote('mix:' + list().join('+')); d.close(); d.onchange = null; say(`Votes: ${voteName(dr.P.vote)}`) }
