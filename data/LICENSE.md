@@ -23,7 +23,7 @@ What was changed: each state's votes were packed into one file, in the same orde
 
 These hold the 2020 Census's 8,126,956 blocks, and precincts put back together from them. The block shapes, counts and place names come from the US Census Bureau (TIGER/Line 2020, the P.L. 94-171 redistricting file and the Block Assignment Files). The blocks are grouped into the precincts in `units/`, and where a state counts people in prison at home, each block's people are fitted to that precinct's adjusted total. Because of that, **these files carry the same license as `units/`, CC BY-SA 4.0.** Shapes are simplified by about two meters. `cuts/` repeats just the precincts each real map splits, so those maps open quickly.
 
-## `results-2026.json`
+## `votes/H2026.json`
 
 House results for November 3, 2026, adapted from **Early Returns** (https://earlyreturns.vikramrai.com, formerly polling2026), licensed under Creative Commons Attribution-ShareAlike 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). **This file carries the same license.** Early Returns built its table from Wikipedia's state pages (by Wikipedia contributors, CC BY-SA 4.0) and from state election offices (public records). This copy is from December 23, 2026. Louisiana's runoff counts weren't marked final by then, so a few totals may still change slightly.
 
@@ -33,7 +33,7 @@ What was changed: candidates' party lines were added together, write-ins were le
 
 | File | Source |
 | --- | --- |
-| `results.json` | MIT Election Data and Science Lab, *U.S. House 1976–2024*, version 15 (https://doi.org/10.7910/DVN/IG0UN2), CC0, with corrections (below) |
+| `votes/H1976.json` to `votes/H2024.json` | MIT Election Data and Science Lab, *U.S. House 1976–2024*, version 15 (https://doi.org/10.7910/DVN/IG0UN2), CC0, with corrections (below) |
 | `lines/2026.json` | US Census Bureau, TIGER/Line 2026, 120th Congress: the nine states that voted on new lines in 2026 |
 | The rest of `lines/` | Jeffrey B. Lewis, Brandon DeVine, Lincoln Pitcher and Kenneth C. Martis, *Digital Boundary Definitions of United States Congressional Districts, 1789–2012*, and updates. https://cdmaps.polisci.ucla.edu |
 | `official/` | US Census Bureau, Block Equivalency Files for the 118th, 119th and 120th Congresses and for state legislatures |
@@ -42,7 +42,7 @@ What was changed: candidates' party lines were added together, write-ins were le
 | `water/` | US Census Bureau, and Natural Earth for rivers outside Virginia |
 | `relief.webp`, `terrain/` | Mapterhorn, from US Geological Survey and other open terrain. https://mapterhorn.com/attribution |
 
-### Corrections to `results.json`
+### Corrections to the results from 1976 to 2024
 
 MIT's file has some slips. These were fixed after checking them against the Federal Election Commission's tables, state election offices or Wikipedia's list for that year:
 

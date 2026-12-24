@@ -16,7 +16,8 @@ export async function setup(h) {
   svg.addEventListener('click', e => { const a = at(e); if (a) h.tap(a, e); else h.hover(null) })
 }
 function boxes() {   // sized in screen pixels, so they stay easy to tap on any window
-  const r = svg.getBoundingClientRect(), k = Math.min(r.width / 975, r.height / 610) || 1, touch = matchMedia('(any-pointer:coarse)').matches
+  const r = svg.getBoundingClientRect(), slim = innerWidth <= 640; svg.setAttribute('viewBox', `0 0 975 ${slim ? 750 : 610}`); const k = Math.min(r.width / 975, r.height / (slim ? 750 : 610)) || 1, touch = matchMedia('(any-pointer:coarse)').matches
+  if (slim) { const w = 975 / 8, h = 44 / k; $('gB').innerHTML = SMALL.map((s, i) => `<g class="sm" data-s="${s}"><rect x="${i * w + 4}" y="${744 - h}" width="${w - 8}" height="${h}" rx="${4 / k}"/><text x="${(i + .5) * w}" y="${744 - h / 2}">${s}</text></g>`).join(''); if (shapes && hooks) paint(true); return }   // on a phone they sit in a row under the map
   const h = Math.min((touch ? 44 : 24) / k, 340 / 8 - 3), w = (touch ? 54 : 46) / k, x = 975 - w, y0 = 250
   $('gB').innerHTML = SMALL.map((s, i) => `<g class="sm" data-s="${s}"><rect x="${x}" y="${y0 + i * (h + 3)}" width="${w}" height="${h}" rx="${4 / k}"/><text x="${x + w / 2}" y="${y0 + i * (h + 3) + h / 2}">${s}</text></g>`).join(''); if (shapes && hooks) paint(true)
 }

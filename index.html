@@ -12,8 +12,20 @@
 <link rel="preload" href="fonts/head.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="js/app.js">
 <link rel="stylesheet" href="css/app.css">
+<meta property="og:title" content="WarPig">
+<meta property="og:description" content="Explore US elections on real terrain, and draw and score districts in every state.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://thlogician.github.io/warpig/">
+<meta property="og:image" content="https://thlogician.github.io/warpig/icons/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Virginia's districts drawn over its mountains">
+<meta name="twitter:card" content="summary_large_image">
+<script>try{const s=JSON.parse(localStorage.warpig||'{}').set||{},h=document.documentElement;if(s.theme==='light'||s.theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches)h.dataset.theme='light';h.style.setProperty('--t',{large:1.14,largest:1.28}[s.text]||1)}catch{}</script>
 </head>
 <body>
+<div id="boot" role="status"><img src="icons/icon.svg" alt=""><p>WarPig</p><i></i><small>Loading the map</small></div>
+<script>setTimeout(()=>{const b=document.querySelector('#boot small');if(b)b.textContent=navigator.onLine?'Still loading. The first visit takes longer on a slow connection.':'You\u2019re offline. WarPig needs the internet the first time it opens.'},9000)</script>
 <header id="top">
   <button class="sq" id="bLogo" aria-label="About WarPig"><img src="icons/icon.svg" alt="" width="43" height="43"></button>
   <button class="sq" id="bMaps" aria-label="Saved maps"></button>
@@ -23,10 +35,12 @@
   <button class="sq" id="bName" aria-label="Rename this map" title="Rename this map" hidden></button>
   <span id="kept" hidden></span>
   <h1 id="name">WarPig</h1>
+  <i class="br" aria-hidden="true"></i>
   <button id="bMargins"><span class="w">Margins</span><span class="i" aria-hidden="true">&#x1F4CA;</span></button>
   <button id="bSettings"><span class="w">Settings</span><span class="i" aria-hidden="true">&#x2699;&#xFE0F;</span></button>
   <button id="bCompare"><span class="w">Compare</span><span class="i" aria-hidden="true">&#x2194;&#xFE0F;</span></button>
   <button id="bCopy"><span class="w">Copy</span><span class="i" aria-hidden="true">&#x1F4DD;</span></button>
+  <span id="busy" hidden role="status" aria-label="Loading"></span>
   <button id="bExplore">Explore</button>
   <button id="bCount" aria-label="Countdown"></button>
 </header>
@@ -55,6 +69,7 @@
 <section id="play" hidden aria-label="Challenges"></section>
 <section id="book" hidden aria-label="Rules Checker"></section>
 <div id="cheer" hidden role="status"></div>
+<div id="chip" hidden role="status"></div>
 <div id="hover" hidden></div>
 <div id="menu" hidden role="menu"></div>
 <dialog id="dlg"></dialog>

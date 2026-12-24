@@ -4,7 +4,7 @@ import { feature, mesh, merge } from '../lib/geo.js'
 import { S, FIPS, load, keep } from './model.js'
 import { MapControls } from './controls.js'
 import { $, say } from './ui.js'
-import { LOOK } from './looks.js'
+import { LOOK, big } from './looks.js'
 import { ask as shapes } from './ask.js'
 gl.setWorkerUrl(new URL('../lib/maplibre-gl-worker.js', import.meta.url).href)
 export let map, controls, on = {}
@@ -63,7 +63,8 @@ export async function setup() {
         { id: 'hills', type: 'hillshade', source: 'hills', paint: { 'hillshade-exaggeration': .85, 'hillshade-shadow-color': 'rgba(0,0,0,.75)', 'hillshade-highlight-color': 'rgba(255,255,255,.5)', 'hillshade-accent-color': 'rgba(0,0,0,.35)' } },
         { id: 'flip', type: 'fill', source: 'area', filter: ['==', ['get', 'd'], -1], paint: { 'fill-pattern': 'flip' } }, { id: 'flip2', type: 'fill', source: 'seats', 'source-layer': 'a', minzoom: SOON, layout: { visibility: 'none' }, filter: ['==', ['id'], -1], paint: { 'fill-pattern': 'flip' } },
         { id: 'topo', type: 'raster', source: 'topo', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0 } },
-        { id: 'water', type: 'fill', source: 'water', maxzoom: 12, filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#0c1c2b', 'fill-opacity': .9 } },
+        { id: 'water', type: 'fill', source: 'water', maxzoom: 12, filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['>=', ['get', 'w'], ['step', ['zoom'], .006, 8.2, .002, 9.4, 0]]],   // w: how wide it is, in degrees. From afar a long thin river would be drawn as a wedge, and its line shows it better
+          paint: { 'fill-color': '#0c1c2b', 'fill-opacity': .9 } },
         { id: 'wet', type: 'fill', source: 'blocks', 'source-layer': 'w', minzoom: 12, paint: { 'fill-color': '#0c1c2b', 'fill-opacity': .9, 'fill-antialias': false } },
         { id: 'streams', type: 'line', source: 'water', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#4d93bd', 'line-opacity': 0, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, .7, 9, 1.6, 12, 3] } },
         { id: 'dots', type: 'circle', source: 'dots', paint: { 'circle-color': ['match', ['get', 'g'], 1, '#d8d2c2', 2, '#e8a33c', 3, '#35b8a4', 4, '#c58be0', '#e5df55'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 1.05, 9, 2, 12, 3.6] } },
@@ -130,9 +131,9 @@ addEventListener('online', () => { if (map) { waits = 0; retry() } })
 export function zoom(by, p, ms = 0) { const z = Math.max(home ? home.zoom - .4 : 4, Math.min(18, map.getZoom() + Math.log2(by))); map.easeTo({ zoom: z, duration: ms, ...(p ? { around: map.unproject([p.x, p.y]) } : {}) }) }
 export const middle = () => ({ x: $('map').clientWidth / 2, y: $('map').clientHeight / 2 })
 // Labels are drawn once each: n district, t town, c county, p landmark
-const LABEL = { n: ['700 34px', 'label', 9, 0], t: ['400 25px', 'town', 6, 16], u: ['400 25px', 'town', 6, 16], c: ['400 23px', 'cname', 6, 0], p: ['700 25px', 'label', 7, 24] }
+const LABEL = { n: [700, 34, 'label', 9, 0, 46], t: [400, 25, 'town', 6, 16, 36], u: [400, 25, 'town', 6, 16, 36], c: [400, 23, 'cname', 6, 0, 36], p: [700, 25, 'label', 7, 24, 36] }
 function tag(t, k) {
-  const c = document.createElement('canvas'), x = c.getContext('2d'), [size, who, halo, dot] = LABEL[k], [ink, edge] = LOOK()[who], f = `${size} Cabin, sans-serif`; x.font = f; c.width = Math.ceil(x.measureText(t).width) + 16 + dot; c.height = k === 'n' ? 46 : 36
+  const c = document.createElement('canvas'), x = c.getContext('2d'), [weight, px, who, halo, dot, tall] = LABEL[k], [ink, edge] = LOOK()[who], f = `${weight} ${Math.round(px * big())}px Cabin, sans-serif`; x.font = f; c.width = Math.ceil(x.measureText(t).width) + 16 + dot; c.height = Math.round(tall * big())
   const X = c.width / 2 + (k === 'u' ? -dot : dot) / 2, Y = c.height / 2 + 1; x.font = f; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = halo; x.strokeStyle = edge; x.strokeText(t, X, Y); x.fillStyle = ink; x.fillText(t, X, Y)
   if (dot) { x.beginPath(); x.lineWidth = 4; if (k !== 'p') x.arc(k === 't' ? 11 : c.width - 11, Y - 1, 5, 0, 7); else for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 5 : 11; x.lineTo(16 + r * Math.cos(a), Y - 1 + r * Math.sin(a)) } x.closePath(); x.stroke(); x.fill() }
   return { width: c.width, height: c.height, data: new Uint8Array(x.getImageData(0, 0, c.width, c.height).data.buffer) }
@@ -157,8 +158,8 @@ export const set = (k, d) => { if (['names', 'towns', 'cnames', 'pins'].includes
 let labels = []
 export const names = list => { labels = list.filter(x => x.at); map.setLayoutProperty('names', 'icon-allow-overlap', labels.length < 20); spread() }
 function spread() {
-  const few = labels.length < 20, p = labels.map(l => { const q = map.project(l.at); return { x: q.x, y: q.y, w: 7 + 4.6 * String(l.t).length, still: q } })
-  if (few) for (let r = 0; r < 24; r++) { let hit = false; for (let i = 0; i < p.length; i++) for (let j = 0; j < i; j++) { const a = p[i], b = p[j], dx = a.x - b.x, dy = a.y - b.y, ox = a.w + b.w - Math.abs(dx), oy = 19 - Math.abs(dy); if (ox > 0 && oy > 0) { hit = true; if (ox < oy * 1.6) { const s = (dx < 0 ? -1 : 1) * ox / 2; a.x += s; b.x -= s } else { const s = (dy < 0 ? -1 : 1) * oy / 2; a.y += s; b.y -= s } } } if (!hit) break }
+  const few = labels.length < 20, p = labels.map(l => { const q = map.project(l.at); return { x: q.x, y: q.y, w: 7 + 4.6 * big() * String(l.t).length, still: q } }), high = 19 * big()
+  if (few) for (let r = 0; r < 24; r++) { let hit = false; for (let i = 0; i < p.length; i++) for (let j = 0; j < i; j++) { const a = p[i], b = p[j], dx = a.x - b.x, dy = a.y - b.y, ox = a.w + b.w - Math.abs(dx), oy = high - Math.abs(dy); if (ox > 0 && oy > 0) { hit = true; if (ox < oy * 1.6) { const s = (dx < 0 ? -1 : 1) * ox / 2; a.x += s; b.x -= s } else { const s = (dy < 0 ? -1 : 1) * oy / 2; a.y += s; b.y -= s } } } if (!hit) break }
   set('names', { type: 'FeatureCollection', features: labels.map((l, i) => { const q = p[i], far = Math.hypot(q.x - q.still.x, q.y - q.still.y); return { type: 'Feature', properties: { i: 'n:' + l.t, k: -(l.size ?? 0) }, geometry: { type: 'Point', coordinates: far > 1 && far < 40 ? map.unproject([q.x, q.y]).toArray() : l.at } } }) })
 }
 let counties
@@ -203,12 +204,12 @@ function covered() { const n = $('note'), m = $('map').getBoundingClientRect(), 
 function frame(bearing) {
   const t = bearing * Math.PI / 180, c = Math.cos(t), s = Math.sin(t); let a = 9, b = 9, x = -9, y = -9
   for (const [u, v] of home.pts) { const p = c * u + s * v, q = c * v - s * u; if (p < a) a = p; if (p > x) x = p; if (q < b) b = q; if (q > y) y = q }
-  const el = $('map'), w = el.clientWidth - 44, h = el.clientHeight - 44, room = covered(), side = innerWidth > 700 ? 60 : 0, k = Math.min((w - side - room) / (x - a), h / (y - b)), p = (a + x - room / k) / 2, q = (b + y) / 2   // leave room for an open panel
+  const el = $('map'), slim = innerWidth <= 640, w = el.clientWidth - (slim ? 22 : 44), h = el.clientHeight - (slim ? 118 : 44), room = covered(), side = innerWidth > 700 ? 60 : 0, k = Math.min((w - side - room) / (x - a), h / (y - b)), p = (a + x - room / k) / 2, q = (b + y) / 2   // leave room for an open panel
   return { center: new gl.MercatorCoordinate(c * p - s * q, s * p + c * q).toLngLat(), zoom: Math.log2(k / 512) }
 }
 function aim(bearing, pitch) {   // tilted land takes less room, so measure it where it would stand and step closer
-  const c = frame(bearing), el = $('map'), left = covered(), w = el.clientWidth - 110 - left, h = el.clientHeight - 90, was = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }; let { center, zoom } = c; measuring = true
-  for (let i = 0; i < 6; i++) { map.jumpTo({ center, zoom, bearing, pitch }); let a = 1e9, b = 1e9, x = -1e9, y = -1e9; for (const q of home.few) { const p = map.project(q); if (p.x < a) a = p.x; if (p.x > x) x = p.x; if (p.y < b) b = p.y; if (p.y > y) y = p.y } center = map.unproject([(a + x) / 2 + 28 - left / 2, (b + y) / 2]); zoom += Math.log2(Math.min(w / (x - a), h / (y - b))) * .85 }
+  const c = frame(bearing), el = $('map'), left = covered(), slim = innerWidth <= 640, w = el.clientWidth - (slim ? 24 : 110) - left, h = el.clientHeight - (slim ? 116 : 90), was = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }; let { center, zoom } = c; measuring = true
+  for (let i = 0; i < 6; i++) { map.jumpTo({ center, zoom, bearing, pitch }); let a = 1e9, b = 1e9, x = -1e9, y = -1e9; for (const q of home.few) { const p = map.project(q); if (p.x < a) a = p.x; if (p.x > x) x = p.x; if (p.y < b) b = p.y; if (p.y > y) y = p.y } center = map.unproject([(a + x) / 2 + (slim ? 0 : 28) - left / 2, (b + y) / 2]); zoom += Math.log2(Math.min(w / (x - a), h / (y - b))) * .85 }
   map.jumpTo(was); measuring = false; return { center, zoom }
 }
 export function goHome(ms = 500) { if (!home || !$('map').clientWidth) return; map.resize(); const bearing = up ? 0 : home.tilt, c = three ? aim(bearing, 58) : frame(bearing); if (Math.abs(home.zoom - c.zoom) > .01 || !home.zoom) { home.zoom = c.zoom; look() } map.easeTo({ ...c, bearing, pitch: three ? 58 : 0, duration: ms }); if (three) setTimeout(sliders, ms + 50) }
@@ -261,8 +262,8 @@ function tally() {
   const on = ['C', 'T', 'P', 'B'].filter(shows); for (const k of ['C', 'T', 'P', 'B']) see('pop' + k, on.includes(k)); if (!on.length) return
   const road = streets() && !!laid, l = LOOK(), C = road && street.palette(l.id), [ink, edge] = C ? [C.ink, C.halo] : l.label, [soft, edge2] = C ? [C.ink2, C.halo] : l.town, bold = [road ? 'Roboto Medium' : 'Cabin Bold'], name = [road ? 'Roboto' : 'Cabin']
   for (const k of on) {
-    const set = (p, v) => map.setPaintProperty('pop' + k, p, v), lay = (p, v) => map.setLayoutProperty('pop' + k, p, v), big = k === 'C' || k === 'T'
-    lay('text-font', bold); lay('text-field', k === 'B' ? ['number-format', ['get', 'n'], { locale: 'en-US' }] : big && S.set.towns ? ['format', ['get', 't'], { 'text-font': ['literal', k === 'C' ? bold : name], 'font-scale': k === 'C' ? .86 : 1 }, '\n', {}, ['get', 'n'], {}] : ['get', 'n'])
+    const set = (p, v) => map.setPaintProperty('pop' + k, p, v), lay = (p, v) => map.setLayoutProperty('pop' + k, p, v), named = k === 'C' || k === 'T'
+    lay('text-size', { C: 13.5, T: 12.5, P: 12, B: 11 }[k] * big()); lay('text-font', bold); lay('text-field', k === 'B' ? ['number-format', ['get', 'n'], { locale: 'en-US' }] : named && S.set.towns ? ['format', ['get', 't'], { 'text-font': ['literal', k === 'C' ? bold : name], 'font-scale': k === 'C' ? .86 : 1 }, '\n', {}, ['get', 'n'], {}] : ['get', 'n'])
     set('text-color', k === 'B' ? soft : k === 'P' ? C ? WARM[+(l.id !== 'night')] : l.id === 'atlas' ? WARM[1] : WARM[0] : ink); set('text-halo-color', k === 'B' ? edge2 : edge)
   }
   import('./counts.js').then(m => m.fill(now)).catch(() => 0)
@@ -283,12 +284,12 @@ export function look() {
 // His look: background, borders, shading and labels
 let worn = null
 function dress() {
-  const l = wear(); if (worn === l.id) return; const set = (k, p, v) => map.setPaintProperty(k, p, v); $('state').style.background = l.back; set('bg', 'background-color', l.back); for (const k of ['mask', 'mask2']) set(k, 'fill-color', l.veil ?? l.back); set('lines', 'line-color', l.line); set('dist', 'line-color', l.line); set('mesh', 'line-color', l.fine)
+  const l = wear(), now1 = [l.id, l.sun, big()].join(); if (worn === now1) return; const set = (k, p, v) => map.setPaintProperty(k, p, v); $('state').style.background = l.back; set('bg', 'background-color', l.back); for (const k of ['mask', 'mask2']) set(k, 'fill-color', l.veil ?? l.back); set('lines', 'line-color', l.line); set('dist', 'line-color', l.line); set('mesh', 'line-color', l.fine)
   set('fine', 'line-color', l.fine); set('fine', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 7.5, .12 * l.fineO, 10, .45 * l.fineO]); set('county', 'line-color', l.county); set('county', 'line-opacity', l.countyO); set('hills', 'hillshade-shadow-color', l.shadow); set('hills', 'hillshade-highlight-color', l.high); set('hills', 'hillshade-accent-color', l.accent)
   const wall = l.house ?? '#dcd6cb'; for (const k of ['tall', 'tallb']) set(k, 'fill-extrusion-color', ['case', ['==', ['feature-state', 'c'], null], wall, ['interpolate', ['linear'], .32, 0, ['to-color', ['feature-state', 'c'], wall], 1, wall]])
   for (const k of ['glow', 'dglow']) { see(k, l.glow); if (l.glow) { set(k, 'line-color', l.glow[0]); set(k, 'line-width', l.glow[1]); set(k, 'line-blur', l.glow[2]); full[k] = l.glow[3] } }
   for (const i of map.listImages()) if (i[1] === ':') map.removeImage(i)   // labels are drawn again in the new ink
-  worn = l.id; for (const k of ['names', 'towns', 'cnames', 'pins']) { const s = map.getSource(k), d = given.get(k); if (s && d) s.setData(d) }
+  worn = now1; for (const k of ['names', 'towns', 'cnames', 'pins']) { const s = map.getSource(k), d = given.get(k); if (s && d) s.setData(d) }
 }
 addEventListener('look', () => { if (map) look() })
 // Rivers, towns and county names arrive after the map does
@@ -297,7 +298,7 @@ async function around(st) {
   if (near === st) return; near = st; for (const k of ['water', 'towns', 'cnames']) set(k)
   const point = (i, x, y, more) => ({ type: 'Feature', properties: { i, ...more }, geometry: { type: 'Point', coordinates: [x, y] } })
   const un = (r, q) => { const o = []; let x = 0, y = 0; for (let i = 0; i < r.length; i += 2) o.push([(x += r[i]) / q, (y += r[i + 1]) / q]); return o }
-  load(`data/water/${st}.json`).then(w => { if (near === st) set('water', { type: 'FeatureCollection', features: [...w.p.map(p => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: p.map(r => un(r, w.q)) } })), ...w.l.map(([n, r]) => ({ type: 'Feature', properties: { n }, geometry: { type: 'LineString', coordinates: un(r, w.q) } }))] }) }).catch(() => 0)
+  load(`data/water/${st}.json`).then(w => { if (near === st) set('water', { type: 'FeatureCollection', features: [...w.p.map(p => { const geometry = { type: 'Polygon', coordinates: p.map(r => un(r, w.q)) }; let len = 0; for (const r of geometry.coordinates) for (let i = 1; i < r.length; i++) len += Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]); return { type: 'Feature', properties: { w: 2 * size(geometry) / (len || 1) }, geometry } }), ...w.l.map(([n, r]) => ({ type: 'Feature', properties: { n }, geometry: { type: 'LineString', coordinates: un(r, w.q) } }))] }) }).catch(() => 0)
   load('data/towns.json').then(t => { if (near !== st) return; const z = Math.floor(home.zoom), xs = home.few.map(p => p.lng).filter(x => x < 0).sort((a, b) => a - b), edge = (xs.at(-1) - (xs.at(-1) - xs[0]) * .1) * 1e3; map.setFilter('towns', ['<=', ['get', 'l'], ['step', ['zoom'], 0, z + 1, 1, z + 2, 2, z + 3, 3, z + 4, 4]]); set('towns', { type: 'FeatureCollection', features: t[st].map(([n, x, y, l], k) => x > edge ? point('u:' + n, x / 1e3, y / 1e3, { l, k, e: 1 }) : point('t:' + n, x / 1e3, y / 1e3, { l, k })) }) }).catch(() => 0)
   counties ??= await load('data/counties.json'); if (near !== st) return; const f = Object.keys(FIPS).find(k => FIPS[k] === st), l = counties.objects.counties.geometries.filter(g => String(g.id).padStart(5, '0').startsWith(f)), all = l.map(g => g.properties.name); set('cnames', { type: 'FeatureCollection', features: l.map((g, i) => { const at = spot(feature(counties, g).geometry), n = +g.id % 1000 >= 500 && all.indexOf(all[i]) !== all.lastIndexOf(all[i]) ? `${all[i]} City` : all[i]; return at && point('c:' + n, ...at, { n }) }).filter(Boolean) })
 }
@@ -322,6 +323,9 @@ export async function sharp() {   // the same picture with more detail, for one 
   const was = map.getPixelRatio(), k = Math.min(3, Math.max(was, 2.4)); if (k - was < .3) return picture()
   try { map.setPixelRatio(k); await new Promise(r => { const t = setTimeout(r, 6000); map.once('idle', () => { clearTimeout(t); r() }) }); return await picture() } finally { map.setPixelRatio(was) }
 }
+// Where he's looking, in a few numbers for a link. Nothing if it's the whole state, the way it opened
+export function whereAt() { if (!home || !map) return ''; const z = map.getZoom(), c = map.getCenter(), b = map.getBearing(), p = map.getPitch(); if (!three && Math.abs(z - home.zoom) < .08 && Math.abs(b - (up ? 0 : home.tilt)) < .5) return ''; return `@${[c.lat.toFixed(4), c.lng.toFixed(4), z.toFixed(1), Math.round(b), Math.round(p)].join()}` }
+export function goTo(t) { const [lat, lng, zoom, bearing = 0, pitch = 0] = t.split(',').map(Number); if (![lat, lng, zoom, bearing, pitch].every(Number.isFinite) || Math.abs(lat) > 85 || Math.abs(lng) > 180) return; if (pitch > 5 && !three) solid(true); setTimeout(() => map.jumpTo({ center: [lng, lat], zoom: Math.max(2, Math.min(18, zoom)), bearing, pitch: Math.max(0, Math.min(75, pitch)) }), pitch > 5 ? 950 : 0) }
 export const height = ([x, y]) => map.queryTerrainElevation?.([x, y])
 
 // ---- the flight over Virginia ----

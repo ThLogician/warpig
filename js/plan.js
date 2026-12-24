@@ -96,7 +96,7 @@ export class Plan {   // seats: how many members each district elects, for the f
     if (want.size) { const { right, left } = L.t; for (let a = 0; a < right.length; a++) { const r = right[a], l = left[a]; if (cut && (mark[r] || l >= 0 && mark[l])) continue; const p = d[r], q = l < 0 ? -1 : d[l]; if (p !== q) { add(p, L.t, a); add(q, L.t, a) } } }
     for (const o of split.values()) for (const e of o.E) { if (e.q < 0 && e.v >= 0 && mark[e.v] && e.v < o.u) continue; const p = o.d[e.p], q = e.q >= 0 ? o.d[e.q] : e.v < 0 ? -1 : this.of(e.v, e.g); if (p === q) continue; const m = e.len / 1e5; t[p].edge += m; add(p, o.t, e.a); if (q >= 0) { t[q].edge += m; add(q, o.t, e.a) } }
     for (const [k, o] of pts) this.round.set(k, around(o.x, o.y, o.n))
-    t.forEach((x, k) => { const a = x.area * 1e8 || 1; x.lift /= a; x.steep /= a * 10; const fair = this.fair(k); x.off = (x.pop - fair) / fair; x.m = x.dem + x.rep ? (x.dem - x.rep) / (x.dem + x.rep) * 100 : 0; x.reock = k && x.num ? Score.reock(x.area, this.round.get(k)) : 0; x.polsby = x.edge ? Score.polsbyPopper(x.area, x.edge) : 0; x.split = x.counties.reduce((s, c, i) => s + (c > 0 && c < this.countyPop[i]), 0) })
+    t.forEach((x, k) => { const a = x.area * 1e8 || 1; x.lift /= a; x.steep /= a * 10; const fair = this.fair(k); x.off = (x.pop - fair) / fair; x.m = gap(x.dem, x.rep, x.all); x.reock = k && x.num ? Score.reock(x.area, this.round.get(k)) : 0; x.polsby = x.edge ? Score.polsbyPopper(x.area, x.edge) : 0; x.split = x.counties.reduce((s, c, i) => s + (c > 0 && c < this.countyPop[i]), 0) })
     return this.t = t
   }
   get countyPop() { return this.cp ??= this.L.byCounty.map(l => l.reduce((s, i) => s + this.pops[i], 0)) }
@@ -157,6 +157,8 @@ function mixed(L, key) {   // his own blend: every election counts the same, how
   const l = parts(key).map(x => L.u.votes[x]), all = l.map(v => v[0].reduce((a, b) => a + b, 0) + v[1].reduce((a, b) => a + b, 0)), mid = all.reduce((a, b) => a + b, 0) / l.length
   const out = [0, 1, 2].map(j => Array.from({ length: L.n }, (_, i) => l.reduce((a, v, e) => a + v[j][i] * mid / all[e], 0) / l.length)); moved.set(k, out); return out
 }
+// The lead, out of the two parties' votes or, if he prefers, out of every vote
+export const gap = (d, r, all) => { const t = S.set.two === 'all' && all > d + r ? all : d + r; return t ? (d - r) / t * 100 : 0 }
 export function votesOf(L, key, shift) {
   const v = key.startsWith('mix:') ? mixed(L, key) : L.u.votes[key]; if (!shift) return v
   const k = L.st + key + shift; if (!moved.has(k)) { if (moved.size > 8) moved.clear(); const a = v[0].map((d, i) => { const t = d + v[1][i]; return t ? Math.max(0, Math.min(t, d + t * shift / 200)) : 0 }); moved.set(k, [a, v[0].map((d, i) => d + v[1][i] - a[i]), v[2]]) } return moved.get(k)
