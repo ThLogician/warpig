@@ -1,7 +1,7 @@
 // How each precinct votes: the key, the card beside the pointer, and the one-tap view while exploring a state. Drawing uses the same key and card.
 import { S, SHADE, lead, duo } from './model.js'
 import { $, esc, num, open, say } from './ui.js'
-import { land, votesOf, voteName, hasVote, pickVote, recent, inOrder, gap } from './plan.js'
+import { land, votesOf, voteName, hasVote, pickVote, recent, guessed, inOrder, gap } from './plan.js'
 import { CREDIT, ROW, unlock } from './hub.js'
 import { leanTone } from './looks.js'
 import { shapeOf } from './shape.js'
@@ -37,6 +37,6 @@ export async function explore(yes = !on) {
 }
 export function under(p) {   // the card for this spot, or nothing off the edge of the state
   const { L } = on, q = sm.map.unproject([p.x, p.y]), i = sm.building(p)?.u ?? L.find(q.lng, q.lat); ring(L, i); if (i < 0) return uncard(); const [d, r, all] = votesOf(L, vote, 0)
-  card({ name: `${L.u.names[i] || L.u.ids[i]}, ${L.u.counties[L.u.county[i]]}`, sub: voteName(vote), d: d[i], r: r[i], all: all[i], pop: L.u.pop[0][i], va: L.u.vap[0][i] }, p)
+  card({ name: `${L.u.names[i] || L.u.ids[i]}, ${L.u.counties[L.u.county[i]]}`, sub: `${voteName(vote)}${guessed(L, i, vote) ? ' (estimate)' : ''}`, d: d[i], r: r[i], all: all[i], pop: L.u.pop[0][i], va: L.u.vap[0][i] }, p)
 }
 export const away = () => { ring(null, -1); uncard() }

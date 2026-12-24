@@ -3,6 +3,7 @@ import { prime, open } from './pack.js'
 import { trace, sorted, chain, startOf, endOf, locator } from './shape.js'
 import { Out, EXT, layer, tagged, zig } from './mvt.js'
 import { tile as buildings, write } from './houses.js'
+import { tile as roads } from './roads.js'
 const BASE = new URL('../data/', import.meta.url), FINE = 12, once = f => { let p; return () => p ??= f().catch(e => { p = null; throw e }) }
 const bytes = async path => { const r = await fetch(new URL(path, BASE)); if (!r.ok) throw Error(`${path} ${r.status}`); return new Uint8Array(await r.arrayBuffer()) }
 const odds = once(async () => prime(new Uint8Array(await new Response(new Blob([await bytes('odds.bin')]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())))
@@ -173,7 +174,7 @@ async function homes(s, z, x, y, kind) {
 // ---- requests from the page ----
 const copy = (t, own) => { const o = {}, move = []; for (const k of ['off', 'x', 'y', 'right', 'left', 'face', 'ring', 'ref', 'tract', 'block', 'place', 'water', 'people', 'unit']) if (t[k]) { o[k] = own ? t[k] : t[k].slice(); move.push(o[k].buffer) } o.n = t.n; if (t.first !== undefined) { o.first = t.first; o.units = t.units } return [o, move] }
 const DO = {
-  async tile({ kind, st, z, x, y }) { if (!/^[A-Z]{2}$/.test(st)) return [new ArrayBuffer(0)]; const was = lapses, o = await { u: units, b: blocks, d: districts, a: seats, n: counts, h: homes, k: homes, j: homes }[kind](state(st), z, x, y, kind), b = o.b.slice(0, o.n).buffer; return [b, [b], lapses > was] },
+  async tile({ kind, st, z, x, y }) { if (!/^[A-Z]{2}$/.test(st)) return [new ArrayBuffer(0)]; if (kind === 'r') { const { buffer } = await roads(st, z, x, y); return [buffer, [buffer]] } const was = lapses, o = await { u: units, b: blocks, d: districts, a: seats, n: counts, h: homes, k: homes, j: homes }[kind](state(st), z, x, y, kind), b = o.b.slice(0, o.n).buffer; return [b, [b], lapses > was] },
   async base({ st }) { return copy(await state(st).base()) },
   async index({ st }) { return [await state(st).index()] },
   async chunk({ st, c, soon }) { const s = state(st); return soon || s.chunks.has(c) ? copy(await chunk(s, c)) : copy(await read(s, c), true) },

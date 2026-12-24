@@ -23,7 +23,7 @@ gl.addProtocol('dem', async (q, abort) => {
   return { data: await r.arrayBuffer() }
 })
 // Precincts, blocks and district lines come from the map worker as tiles. wp://kind/state/turn/z/x/y
-const FEED = { u: 'units', b: 'blocks', d: 'dist', a: 'seats', n: 'counts', h: 'house', k: 'house', j: 'house' }
+const FEED = { u: 'units', b: 'blocks', d: 'dist', a: 'seats', n: 'counts', h: 'house', k: 'house', j: 'house', r: 'streets' }
 gl.addProtocol('wp', async q => { const [kind, st, , z, x, y] = q.url.slice(5).split('/'); return { data: await shapes({ do: 'tile', kind, st, z: +z, x: +x, y: +y }, [], () => { miss(FEED[kind], { z: +z, x: +x, y: +y }); sorry(FEED[kind]) }) } })
 const cut = (kind, st, turn, more) => ({ type: 'vector', tiles: [`wp://${kind}/${st}/${turn}/{z}/{x}/{y}`], minzoom: 0, maxzoom: 14, ...more })
 // Contour lines and ridgelines are drawn from the same height tiles by a background worker, so they cover every state
@@ -91,11 +91,11 @@ async function build() {
       ],
     },
   })
-  map.on('error', e => { if (location.search.includes('test')) console.log('MAP', e.error?.message); miss(e.sourceId, e.tile?.tileID?.canonical); sorry(e.sourceId) })                 // a missing tile keeps the coarser one on screen
+  map.on('error', e => { if (location.search.includes('test')) console.log('MAP', e.error?.message); const t = e.tile?.tileID?.canonical; if (e.sourceId === 'streets' && stumble(t)) return; miss(e.sourceId, t); sorry(e.sourceId) })                 // a missing tile keeps the coarser one on screen
   const type = Promise.all(['700 34px Cabin', '400 25px Cabin'].map(f => document.fonts.load(f))).catch(() => 0)
   map.setMissingStyleImageResolver(async n => { await type; if (map.hasImage(n)) return; if (n === 'hatch') { const s = 18, d = new Uint8Array(s * s * 4); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const a = (x + s - y) % s; if (a < 3) d.set([255, 207, 122, a === 1 ? 210 : 105], (y * s + x) * 4) } map.addImage(n, { width: s, height: s, data: d }, { pixelRatio: 2 }) } else if (n === 'flip') { const s = 16, d = new Uint8Array(s * s * 4); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if ((x + y) % s < s / 2) d[(y * s + x) * 4 + 3] = 75; map.addImage(n, { width: s, height: s, data: d }, { pixelRatio: 2 }) } else if (/^(shield|poi)-/.test(n)) { const p = await street.icon(n, dark()); if (!map.hasImage(n)) map.addImage(n, p, { pixelRatio: 3 }) } else if (n[1] === ':') map.addImage(n, tag(n.slice(2), n[0]), { pixelRatio: 2 }) })
   await new Promise(r => map.once('style.load', r))
-  map.on('sourcedata', e => { if (due.size && due.has(e.sourceId)) settle(e.sourceId); if (exact && !close && (e.sourceId === 'seats' || e.sourceId === 'dist')) take() }); map.on('idle', () => { for (const k of [...due.keys()]) settle(k); take() })
+  map.on('sourcedata', e => { if (e.tile && e.sourceId === 'streets') { slips = 0; came = true } if (due.size && due.has(e.sourceId)) settle(e.sourceId); if (exact && !close && (e.sourceId === 'seats' || e.sourceId === 'dist')) take() }); map.on('idle', () => { for (const k of [...due.keys()]) settle(k); take() })
   let z0 = 0; map.on('zoom', () => { const z = map.getZoom(); if (close && z0 < NEAR && z >= NEAR && !landed()) { close = false; veil() } z0 = z })
   const el = $('map')
   controls = new MapControls(el, {
@@ -132,7 +132,7 @@ function renew(s, l) {
   if (map.getSource(s).type !== 'raster') return map.refreshTiles(s, l); const m = map.style.tileManagers[s], v = m._inViewTiles
   for (const id of v.getAllIds()) { const t = v.getTileById(id), c = t.tileID.canonical; if (t.state === 'errored' && l.some(q => q.z === c.z && q.x === c.x && q.y === c.y)) m._reloadTile(id, 'loading') }
 }
-addEventListener('online', () => { if (map) { waits = 0; retry() } })
+addEventListener('online', () => { if (map) { waits = 0; retry(); if (low) again() } })
 export function zoom(by, p, ms = 0) { const z = Math.max(home ? home.zoom - .4 : 4, Math.min(18, map.getZoom() + Math.log2(by))); map.easeTo({ zoom: z, duration: ms, ...(p ? { around: map.unproject([p.x, p.y]) } : {}) }) }
 export const middle = () => ({ x: $('map').clientWidth / 2, y: $('map').clientHeight / 2 })
 // Labels are drawn once each: n district, t town, c county, p landmark
@@ -202,7 +202,7 @@ export function fit(shape, st, ms = 0) {   // frame the real outline as it will 
   const polys = shape.type === 'Polygon' ? [shape.coordinates] : shape.coordinates, pts = []
   for (const p of polys) for (let i = 0; i < p[0].length; i += p[0].length > 400 ? 5 : 1) { const [x, y] = p[0][i]; if (!(st === 'AK' && x > 0) && !(st === 'HI' && x < -161)) { const m = gl.MercatorCoordinate.fromLngLat([x, y]); pts.push([m.x, m.y]) } }
   const xs = pts.map(p => p[0]); const mid = (xs.reduce((a, b) => Math.min(a, b), 9) + xs.reduce((a, b) => Math.max(a, b), -9)) / 2
-  now = st; home = { pts, zoom: 0, few: pts.filter((_, i) => i % Math.ceil(pts.length / 260) === 0).map(([x, y]) => new gl.MercatorCoordinate(x, y).toLngLat()), tilt: st === 'AK' || st === 'HI' ? 0 : (mid * 360 - 180 + 96) * .6 }; look(); goHome(ms); around(st)
+  now = st; home = { pts, zoom: 0, few: pts.filter((_, i) => i % Math.ceil(pts.length / 260) === 0).map(([x, y]) => new gl.MercatorCoordinate(x, y).toLngLat()), tilt: st === 'AK' || st === 'HI' ? 0 : (mid * 360 - 180 + 96) * .6 }; look(); goHome(ms); around(st); if (low) map.getSource('streets')?.setTiles([`wp://r/${st}/0/{z}/{x}/{y}`])
 }
 // How much of the map's left side an open card covers
 function covered() { const n = $('note'), m = $('map').getBoundingClientRect(), c = n.getBoundingClientRect(); return n.hidden || c.height < m.height * .5 || c.left > m.right - 9 || c.right < m.left + 9 || c.top > m.bottom - 9 ? 0 : Math.min(m.width * .46, c.right - m.left - 20) }
@@ -227,6 +227,19 @@ function sliders() { $('tiltV').value = map.getPitch(); $('turnV').value = map.g
 $('tiltV').oninput = e => map.jumpTo({ pitch: +e.target.value }); $('turnV').oninput = e => map.jumpTo({ bearing: +e.target.value })
 // ---- the Streets background ----
 let lost = false, street, laid = '', bringing = false, vivid = false
+// When the street service doesn't answer, main roads kept with WarPig stand in for it, and it's tried again every few minutes
+let low = false, slips = 0, pause = 0, soon, came = false, waiting1
+const arm = () => { clearTimeout(waiting1); waiting1 = setTimeout(() => { if (came || low || !streets()) return; document.hidden || !$('map').clientWidth ? arm() : stumble() }, 12000) }   // not one piece in twelve seconds counts as no answer
+function stumble(t) { if (low) sorry('streets'); if (low || !streets() || t && navigator.onLine && ++slips < 5) return low; pause = 1; change(true); say(navigator.onLine ? 'The street service isn\u2019t answering, so these are the main roads' : 'No internet, so these are the main roads'); return true }   // one lost tile is only asked for again
+async function change(v) { low = v; slips = 0; missed.delete('streets'); clearTimeout(soon); while (bringing) await new Promise(r => setTimeout(r, 50)); for (const l of ours()) map.removeLayer(l); if (map.getSource('streets')) map.removeSource('streets'); laid = ''; if (streets()) await lay(); if (v) soon = setTimeout(again, 6e4 * (pause = Math.min(15, pause * 2))) }
+async function again() {   // the full streets come back once a real piece of them arrives in good time
+  clearTimeout(soon); if (!low) return; let ok = false
+  if (navigator.onLine) try {
+    const o = { cache: 'no-store', signal: AbortSignal.timeout(8000) }, { tiles } = await (await fetch(street.TILES, o)).json(), z = Math.max(0, Math.min(14, Math.floor(map.getZoom()))), { x, y } = gl.MercatorCoordinate.fromLngLat(map.getCenter())
+    ok = (await fetch(tiles[0].replace('{z}', z).replace('{x}', Math.floor(x * 2 ** z)).replace('{y}', Math.floor(y * 2 ** z)), o)).ok
+  } catch { /* still down */ }
+  if (ok) change(false); else soon = setTimeout(again, 6e4 * (pause = Math.min(15, pause * 2)))
+}
 // ---- buildings, whenever he's in 3D ----
 let tall = false, lot = '', torn = 0, deep = false
 export const standing = () => tall && map.getZoom() >= 13
@@ -257,7 +270,7 @@ async function lay() {   // put the street layers in place, each group at its ow
   try {
     street ??= await import('./streets.js'); const id = dark() ? 'night' : 'day'; if (laid !== id) {
       for (const l of ours()) map.removeLayer(l); for (const i of map.listImages()) if (/^(shield|poi)-/.test(i)) map.removeImage(i); laid = id
-      if (!map.getSource('streets')) map.addSource('streets', { type: 'vector', url: street.TILES }); const g = street.layers(street.palette(LOOK().id)); for (const [k, before] of [['under', 'area'], ['over', 'mesh'], ['top', 'mask']]) for (const l of g[k]) map.addLayer(l, before)
+      if (!map.getSource('streets')) { came = false; if (!low) arm(); map.addSource('streets', low ? cut('r', now, 0) : { type: 'vector', url: street.TILES }) } const g = street.layers(street.palette(LOOK().id)); for (const [k, before] of [['under', 'area'], ['over', 'mesh'], ['top', 'mask']]) for (const l of g[k]) map.addLayer(l, before)
     }
   } finally { bringing = false } look()
 }
@@ -331,9 +344,9 @@ export const BACKS = [['relief', 'Relief'], ['streets', 'Streets'], ['topo', 'To
 const OSM = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">\u00A9 OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
 let votesFrom = ''; export const thank = t => { if (votesFrom !== t) { votesFrom = t; if (map) credit(streets() && !!laid) } }   // whose votes are on screen, when their owner asks to be named
 let aws = false; navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'spare' && !aws) { aws = true; if (map) credit(streets() && !!laid) } })
-const credit = on => { const c = $('credit').lastElementChild, t = [votesFrom, on ? OSM : tall ? `Buildings: ${OSM}` : '', above() ? 'Photos: USGS The National Map' : '', aws ? 'Terrain: Tilezen on AWS, USGS' : 'Terrain: Mapterhorn, USGS'].filter(Boolean).join(' \u00B7 '); if (c.dataset.t !== t) { c.innerHTML = t; c.dataset.t = t } }
+const credit = on => { const c = $('credit').lastElementChild, t = [votesFrom, on ? low ? `Main roads: US Census Bureau \u00B7 ${OSM}` : OSM : tall ? `Buildings: ${OSM}` : '', above() ? 'Photos: USGS The National Map' : '', aws ? 'Terrain: Tilezen on AWS, USGS' : 'Terrain: Mapterhorn, USGS'].filter(Boolean).join(' \u00B7 '); if (c.dataset.t !== t) { c.innerHTML = t; c.dataset.t = t } }
 let pale = false; export const faint = v => { if (pale !== v) { pale = v; if (map) look() } }
-export const picture = async () => { const b = await new Promise(r => { map.once('render', () => map.getCanvas().toBlob(r, 'image/png')); map.triggerRepaint() }), roads = streets() && laid || standing(), t = [votesFrom, roads ? '\u00A9 OpenStreetMap contributors, OpenFreeMap, OpenMapTiles' : '', above() ? 'Photos: USGS The National Map' : ''].filter(Boolean); return t.length ? sign(b, t.join('  \u00B7  ')) : b }
+export const picture = async () => { const b = await new Promise(r => { map.once('render', () => map.getCanvas().toBlob(r, 'image/png')); map.triggerRepaint() }), roads = streets() && laid || standing(), t = [votesFrom, roads ? '\u00A9 OpenStreetMap contributors, OpenFreeMap, OpenMapTiles' : '', low && streets() ? 'Main roads: US Census Bureau' : '', above() ? 'Photos: USGS The National Map' : ''].filter(Boolean); return t.length ? sign(b, t.join('  \u00B7  ')) : b }
 async function sign(b, t) {   // a saved picture has to say where its streets, buildings or newer votes came from
   const i = await createImageBitmap(b), c = new OffscreenCanvas(i.width, i.height), x = c.getContext('2d'), k = i.width / map.getCanvas().clientWidth; x.drawImage(i, 0, 0); x.font = `${11 * k}px Cabin, sans-serif`; const w = x.measureText(t).width + 12 * k
   x.fillStyle = dark() ? '#0b0f1ac0' : '#ffffffc0'; x.fillRect(i.width - w, i.height - 18 * k, w, 18 * k); x.fillStyle = dark() ? '#cdd5ec' : '#3c3b38'; x.textBaseline = 'middle'; x.fillText(t, i.width - w + 6 * k, i.height - 9 * k); return c.convertToBlob({ type: 'image/png' })

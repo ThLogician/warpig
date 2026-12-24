@@ -12,6 +12,11 @@ const KEYS = [
 export function keys() { dialog(`<h2>Shortcuts</h2>${S.set.keys ? '' : '<p class="warn">Single-key shortcuts are off. Settings, Controls turns them back on.</p>'}<div class="keys">${KEYS.map(([t, l]) => `<section><h3>${t}</h3>${l.map(([k, w]) => `<div><span>${K(k)}</span><span>${w}</span></div>`).join('')}</section>`).join('')}</div><p class="dim">On a Mac, use Command in place of Ctrl. Hold Shift with G or V to step back.</p><div class="row"><button data-x>Close</button></div>`) }
 // Newest first. go: what "Show Me" opens
 export const NEWS = [
+  ['1.8.0', 'December 24, 2026', [
+    ['How precincts voted in November 2026', 'Louisiana, Maryland, Mississippi, New Mexico, South Carolina and Vermont are in, for Senate, governor, House and more. Pick them wherever votes are listed. Where precinct lines have changed since 2020, the card says it\u2019s an estimate.'],
+    ['Streets without the internet', 'If the street service is down, or you\u2019re offline, main roads, rivers and towns that come with WarPig stand in for it. The full streets come back by themselves.'],
+    ['Compare from My Maps', 'Tick two to five maps of the same state, then press Compare.', 'mymaps'],
+  ]],
   ['1.7.0', 'December 24, 2026', [
     ['My Maps', 'Pictures, notes, labels, search and sorting, the way Dave\u2019s lists them. Pick several at once to compare, back up or delete.', 'mymaps'],
     ['Color anything by anything', 'Districts, precincts, whole counties or cities, by lean, swing, turnout, every group at once, education, income, density, height or slope. It\u2019s all in Colors.'],
