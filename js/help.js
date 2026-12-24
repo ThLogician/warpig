@@ -12,6 +12,21 @@ const KEYS = [
 export function keys() { dialog(`<h2>Shortcuts</h2>${S.set.keys ? '' : '<p class="warn">Single-key shortcuts are off. Settings, Controls turns them back on.</p>'}<div class="keys">${KEYS.map(([t, l]) => `<section><h3>${t}</h3>${l.map(([k, w]) => `<div><span>${K(k)}</span><span>${w}</span></div>`).join('')}</section>`).join('')}</div><p class="dim">On a Mac, use Command in place of Ctrl. Hold Shift with G or V to step back.</p><div class="row"><button data-x>Close</button></div>`) }
 // Newest first. go: what "Show Me" opens
 export const NEWS = [
+  ['1.7.0', 'December 24, 2026', [
+    ['My Maps', 'Pictures, notes, labels, search and sorting, the way Dave\u2019s lists them. Pick several at once to compare, back up or delete.', 'mymaps'],
+    ['Color anything by anything', 'Districts, precincts, whole counties or cities, by lean, swing, turnout, every group at once, education, income, density, height or slope. It\u2019s all in Colors.'],
+    ['DC and Puerto Rico', 'Both open from the list of states and can be drawn: DC\u2019s eight wards, and Puerto Rico\u2019s Senate and House districts.'],
+    ['Dave\u2019s files from every state', 'Precinct files from Ohio, Maryland, North Carolina and 32 other states didn\u2019t open, or lost some precincts. Now they all open.'],
+    ['Compare five maps', 'Ratings, splits and seats side by side. Shade the land that changed hands, swap maps, or save a table of who moved.'],
+    ['Your maps, the whole country', 'Choose a House map for each state and see all 435 seats together.', 'atlas'],
+    ['Labels on the map', 'Show each district\u2019s lean, swing or people beside its number. The choices are in Layers.'],
+    ['Satellite, tribal lands and layer strengths', 'Every layer has its own slider.'],
+    ['Templates', 'Save a look and start new maps with it. Look under Map Actions.'],
+    ['More to export', 'Every score on one sheet, and people and votes for every precinct.'],
+    ['Citizens of voting age', 'Statistics can count group shares by everyone, voting-age people or citizens.'],
+    ['A spare for the mountains', 'If the service that sends the land outside Virginia is down, a second one steps in.'],
+    ['A tour and a glossary', 'Both are under Explore. Tap a score\u2019s name to see what it means.', 'tour'],
+  ]],
   ['1.6.0', 'December 24, 2026', [
     ['President, Senate and governors', 'Every race for President since 1788, and for the Senate and governor since 1914, next to the House. The new button at the top switches, and so does T.', 'P'],
     ['County by county', 'Open a state to see how each county voted, on the counties of that year. In 1860, Virginia still reaches the Ohio River.'],
@@ -50,7 +65,7 @@ export function news(since) {   // since: the version he last used, so only what
 const slips = (() => { try { return JSON.parse(localStorage.warpigLog || '[]') } catch { return [] } })()
 function graphics() { try { const g = document.createElement('canvas').getContext('webgl2'), e = g?.getExtension('WEBGL_debug_renderer_info'), n = g ? g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER) : 'none'; g?.getExtension('WEBGL_lose_context')?.loseContext(); return n } catch { return 'unknown' } }
 async function facts() {
-  const q = await navigator.storage?.estimate?.().catch(() => null), c = await caches?.keys?.().catch(() => []) ?? [], changed = Object.entries(FIRST_SET).filter(([k, v]) => S.set[k] !== v).map(([k]) => `${k} ${S.set[k]}`)
+  const q = await navigator.storage?.estimate?.().catch(() => null), c = await caches?.keys?.().catch(() => []) ?? [], changed = Object.entries(FIRST_SET).filter(([k, v]) => JSON.stringify(S.set[k]) !== JSON.stringify(v)).map(([k]) => `${k} ${typeof S.set[k] === 'object' ? JSON.stringify(S.set[k]) : S.set[k]}`)
   return [`WarPig ${VERSION}, ${RELEASED}`, `When: ${new Date().toString()}`, `Browser: ${navigator.userAgent}`, `Window: ${innerWidth} by ${innerHeight}, ${devicePixelRatio}x, ${navigator.maxTouchPoints ? 'touch' : 'no touch'}`, `Graphics: ${graphics()}`, `Memory: ${navigator.deviceMemory ?? '?'} GB, ${navigator.hardwareConcurrency ?? '?'} cores`, `Screen: ${S.draw ? `drawing ${S.draw.st} ${S.draw.level}, ${S.draw.n} districts` : S.st ? `exploring ${S.st}` : 'national map'}, ${S.year}${S.cmp ? ` compared with ${S.cmp}` : ''}`, `Internet: ${navigator.onLine ? 'yes' : 'no'}. Offline files: ${c.join(', ') || 'none'}${q ? `, ${Math.round(q.usage / 1e6)} MB` : ''}`, `Changed settings: ${changed.join(', ') || 'none'}`, `Last errors: ${slips.length ? slips.slice(-8).map(x => `\n  ${x}`).join('') : 'none'}`].join('\n')
 }
 export async function report() {

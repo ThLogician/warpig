@@ -3,6 +3,7 @@ export const $ = s => document.getElementById(s)
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 export const num = n => Math.round(n).toLocaleString('en-US')
 export const pct = (n, d = 1) => `${n.toFixed(d)}%`
+export const word = (k, t) => `<button class="word" data-word="${k}" title="What it means">${t}</button>`   // a term he can tap for its meaning (js/words.js)
 export const signed = (n, d = 1) => Math.abs(n) < .5 * 10 ** -d ? (0).toFixed(d) : `${n < 0 ? '\u2212' : '+'}${Math.abs(n).toFixed(d)}`
 const menu = $('menu'), touching = new Set(); let owner = null, timer, early = false
 export function shut() { const at = document.activeElement; if (owner && menu.contains(at)) at.matches(':focus-visible') ? owner.focus?.() : at.blur();   // back to its button for the keyboard. After a click, keys are for the map again

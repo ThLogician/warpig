@@ -1,11 +1,11 @@
 // The right-hand column: ring chart, party buttons, and the seats inside each slice.
-import { S, SHADE, TOSS, GROUPS, group } from './model.js'
+import { S, SHADE, TOSS, GROUPS, group, MORE, duo } from './model.js'
 import { now, against, tones, label as short, party as nameOf, rank, races, main, everyone, tally as count, popular, slice, title, leadOf, id, PLACES, evOf } from './results.js'
 import { $, esc, num, open } from './ui.js'
 import { choose, lookAt } from './app.js'
 const arc = (r0, r1, a, b) => { const p = (r, t) => `${(100 + r * Math.sin(t)).toFixed(2)} ${(100 - r * Math.cos(t)).toFixed(2)}`, big = Math.abs(b - a) > Math.PI ? 1 : 0, s = b > a ? 1 : 0; return `M${p(r1, a)}A${r1} ${r1} 0 ${big} ${s} ${p(r1, b)}L${p(r0, b)}A${r0} ${r0} 0 ${big} ${1 - s} ${p(r0, a)}Z` }
 const size = (a, b) => { const n = String(a).length + String(b).length; return n > 19 ? 'xs' : n > 14 ? 'sm' : '' }
-const TAU = Math.PI * 2 * .99999, sum = a => a.reduce((x, y) => x + y, 0), whose = p => ({ D: 'Democratic', R: 'Republican' })[p] ?? nameOf(p)
+const TAU = Math.PI * 2 * .99999, sum = a => a.reduce((x, y) => x + y, 0), whose = p => (S.draw ? duo[p]?.[1] : { D: 'Democratic', R: 'Republican' }[p]) ?? nameOf(p)
 // One ring from a list of slices. Democrats run clockwise from the bottom, Republicans the other way, and everyone else fills the space between.
 function band(r0, r1, left, right, all, show) {
   const o = [], put = (a, s, dir) => { if (!s.n) return a; const b = a + dir * s.n / all * TAU, mid = (a + b) / 2, r = (r0 + r1) / 2, full = s.n >= all * .99999, big = s.n / all >= .04; o.push(`<path ${s.k ? `data-k="${s.k}" tabindex="-1"` : ''} d="${full ? `M100 ${100 - r1}A${r1} ${r1} 0 1 1 99.99 ${100 - r1}ZM100 ${100 - r0}A${r0} ${r0} 0 1 0 100.01 ${100 - r0}Z` : arc(r0, r1, a, b)}" fill="${s.c}" fill-rule="evenodd" stroke="#ddd" stroke-width=".8"><title>${esc(s.t)}</title></path>`); if (big) o.push(`<text x="${100 + r * Math.sin(mid)}" y="${100 - r * Math.cos(mid)}" style="pointer-events:none">${show(s.n)}</text>`); return b }
@@ -37,7 +37,7 @@ function shares(r) {
 let list = []; const cutTo = t => t.length > 13 ? `${t.slice(0, 12)}\u2026` : t
 export function results() {
   const a = now(), st = S.st, own = st && a.k !== 'H'; if (own && !S.cmp && !S.edit) { const r = races(st).find(x => x.d === (S.race ?? 0)) ?? main(st); if (r && r.c.length && r.total) return shares(r) }
-  list = st && (own || S.set.seats === 'state') ? races(st) : everyone(); const c = count(list), b = against(), votes = S.cmp ? null : popular(list)
+  list = st && (own || S.set.seats === 'state') && !(MORE[st] && !races(st).length) ? races(st) : everyone(); const c = count(list), b = against(), votes = S.cmp ? null : popular(list)
   ring(c, b ? [`${cutTo(title(b, 1))} to`, cutTo(title(a, 1))].map((t, i) => `<tspan x="100" dy="${i ? 15 : -7}" font-size="13">${esc(t)}</tspan>`).join('') : a.chart ? '<tspan font-size="15">My map</tspan>' : a.y, votes ?? { by: {}, total: 0 }); party(c, !!S.edit)
 }
 // ---- what's in a slice: closest first ----

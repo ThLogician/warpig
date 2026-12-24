@@ -1,8 +1,8 @@
 // Which states work without internet. Virginia comes with the app, and any state he opens is kept. This list adds whole states, census blocks included, or lets them go.
-import { S, STATES, load } from './model.js'
+import { S, STATES, EVERY, MORE, load } from './model.js'
 import { num, say } from './ui.js'
 export const DATA = 'data-2'
-export const light = s => [`data/lines/${s}.json`, `data/units/${s}.json`, `data/water/${s}.json`, `data/shapes/${s}.bin`, `data/official/${s}.json`, `data/blocks/${s}/i.json`, `data/people/${s}.json`, ...(S.set.hub ? [`data/recent/${s}.json`] : [])]
+export const light = s => [`data/lines/${s}.json`, `data/units/${s}.json`, `data/water/${s}.json`, `data/shapes/${s}.bin`, `data/official/${s}.json`, `data/blocks/${s}/i.json`, `data/people/${s}.json`, `data/more/${s}.json`, ...(S.set.hub && !MORE[s] ? [`data/recent/${s}.json`] : [])]
 const mb = b => b < 1e6 ? '<1 MB' : `${num(b / 1e6)} MB`
 async function files(c, s, get) {   // everything one state is made of, once its two lists are here
   const read = async u => (await (await c.match(u) ?? (get ? (await grab(c, u), await c.match(u)) : null))?.json()) ?? null, l = light(s), [o, b, p, q] = [await read(`data/official/${s}.json`), await read(`data/blocks/${s}/i.json`), await read('data/past/i.json'), await read('data/cty/i.json')]
@@ -16,7 +16,7 @@ async function add(s, tell) {
   const c = await caches.open(DATA), { list } = await files(c, s, true); let n = 0, at = 0, stop = false; busy.set(s, () => { stop = true })
   const some = async () => { while (at < list.length && !stop) { const u = list[at++]; if (!await c.match(u)) await grab(c, u); tell(++n / list.length) } }; try { await Promise.all([some(), some(), some(), some(), some()]); if (stop) throw Error('stopped') } finally { busy.delete(s) }
 }
-async function drop(s) { const c = await caches.open(DATA); for (const r of await c.keys()) { const u = new URL(r.url).pathname; if (new RegExp(`/data/(?:(?:lines|units|water|shapes|official|people|recent)/${s}\\.\\w+|(?:cuts|past|cty)/${s}-.*|blocks/${s}/.*)$`).test(u)) await c.delete(r) } }
+async function drop(s) { const c = await caches.open(DATA); for (const r of await c.keys()) { const u = new URL(r.url).pathname; if (new RegExp(`/data/(?:(?:lines|units|water|shapes|official|people|more|recent)/${s}\\.\\w+|(?:cuts|past|cty)/${s}-.*|blocks/${s}/.*)$`).test(u)) await c.delete(r) } }
 // Keep Every State goes on after the window is closed, and shows how far it is when it's opened again
 let got = {}, tell = () => {}, all = false
 const why = e => e.message === 'stopped' ? 'stopped' : e.name === 'QuotaExceededError' ? 'no room' : 'didn\u2019t finish'
@@ -26,7 +26,7 @@ async function every(l) {
 }
 export async function page(p) {
   let c, keys, sizes; try { c = await caches.open(DATA); const root = new URL('./', document.baseURI).pathname; keys = new Set((await c.keys()).map(r => new URL(r.url).pathname.replace(root, ''))); sizes = await load('data/sizes.json') } catch { p.innerHTML = '<h2>Offline</h2><p>This browser isn\u2019t letting WarPig keep files. Install it as an app, or use a normal window.</p>'; return }
-  const l = Object.keys(STATES); got = Object.fromEntries(await Promise.all(l.map(async s => [s, await have(keys, c, s)]))); if (p.dataset.at !== 'offline') return
+  const l = EVERY.map(x => x[0]); got = Object.fromEntries(await Promise.all(l.map(async s => [s, await have(keys, c, s)]))); if (p.dataset.at !== 'offline') return
   const word = s => busy.has(s) ? 'saving\u2026' : got[s] === 2 ? 'saved' : got[s] ? `partly, ${mb(sizes[s])}` : mb(sizes[s]), used = async () => { const q = await navigator.storage?.estimate?.().catch(() => null); const e = p.querySelector('#used'); if (e && q) e.textContent = `WarPig is using ${mb(q.usage)}. This browser allows up to ${num(q.quota / 1e9)} GB.` }
   const left = () => l.reduce((a, s) => a + (got[s] === 2 ? 0 : sizes[s]), 0), label = () => all ? 'Stop Saving' : left() ? `Keep Every State (${mb(left())})` : 'Every State Is Saved'
   p.innerHTML = `<h2>Offline</h2><p>Virginia comes with WarPig, and any state you open stays on this computer. So does every election. Tick a state to keep all of it, from its first districts to its census blocks. You can close this window while they\u2019re saved.</p><p class="dim" id="used"></p><div class="row"><button data-a="all"></button><button data-a="none">Remove All but Virginia</button></div><div class="off2" style="margin-top:12px">${l.map(s => `<label data-s="${s}"><input type="checkbox" ${got[s] === 2 || busy.has(s) ? 'checked' : ''} ${s === 'VA' ? 'disabled' : ''}>${STATES[s]}<small>${s === 'VA' ? 'always here' : word(s)}</small></label>`).join('')}</div><p class="dim">Mountains outside Virginia, streets and buildings come from other services, so they\u2019re kept only where you\u2019ve looked.</p>`; used()

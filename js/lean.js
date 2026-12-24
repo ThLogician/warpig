@@ -1,5 +1,5 @@
 // How each precinct votes: the key, the card beside the pointer, and the one-tap view while exploring a state. Drawing uses the same key and card.
-import { S, SHADE, lead } from './model.js'
+import { S, SHADE, lead, duo } from './model.js'
 import { $, esc, num, open, say } from './ui.js'
 import { land, votesOf, voteName, hasVote, pickVote, recent, inOrder, gap } from './plan.js'
 import { CREDIT, ROW, unlock } from './hub.js'
@@ -10,12 +10,12 @@ export const NOBODY = '#8b8a86'   // nobody voted here
 const H = $('hover'), K = $('key')
 export const ramp = f => `<i style="background:linear-gradient(90deg,${[...Array(17)].map((_, i) => f(i / 16)).join()})"></i>`
 export const scale = (head, more, f, marks) => `<b>${head}</b><small>${more}</small>${ramp(f)}<span>${marks.map(m => `<u>${m}</u>`).join('')}</span>`
-export const leanKey = v => scale('Precinct lean', `${voteName(v)} \u25BE`, x => leanTone(x * 160 - 80), ['R +80', 'R +40', 'Even', 'D +40', 'D +80'])
+export const leanKey = v => scale('Precinct lean', `${voteName(v)} \u25BE`, x => leanTone(x * 160 - 80), [`${duo.R[0]} +80`, `${duo.R[0]} +40`, 'Even', `${duo.D[0]} +40`, `${duo.D[0]} +80`])
 export function key(html, go) { K.hidden = !html; if (html && K.innerHTML !== html) K.innerHTML = html; K.onclick = go ?? null; K.disabled = !go }
 // One precinct or block: who won it and by how much, and who lives there
 export function card({ name, sub, d, r, all, pop, va, more }, p) {
   const t = S.set.two === 'all' ? Math.max(all ?? 0, d + r) : d + r, m = gap(d, r, all), bar = (n, v, c) => `<div class="bar" style="background:linear-gradient(90deg,${SHADE[c]?.[1] ?? '#6c6e74'} ${v / t * 100}%,${SHADE[c]?.[3] ?? '#8a8a92'}66 0)"><span>${n}</span><span>${(v / t * 100).toFixed(1)}%</span></div>`
-  H.innerHTML = `<b>${esc(name)}</b><span class="m ${m > 0 ? 'D' : m < 0 ? 'R' : ''}">${t >= .5 ? lead(m) : 'No votes here'}</span><em style="font-style:normal">${sub}${t >= .5 ? `, ${num(t)} ${Math.round(t) === 1 ? 'vote' : 'votes'}` : ''}</em>${t >= .5 ? d >= r ? bar('Democratic', d, 'D') + bar('Republican', r, 'R') : bar('Republican', r, 'R') + bar('Democratic', d, 'D') : ''}${t - d - r > .5 ? bar('Others', t - d - r, 'I') : ''}<em>${num(pop)} ${pop === 1 ? 'person' : 'people'}, ${num(va)} of voting age${more ? `<br>${more}` : ''}</em>`
+  H.innerHTML = `<b>${esc(name)}</b><span class="m ${m > 0 ? 'D' : m < 0 ? 'R' : ''}">${t >= .5 ? lead(m) : 'No votes here'}</span><em style="font-style:normal">${sub}${t >= .5 ? `, ${num(t)} ${Math.round(t) === 1 ? 'vote' : 'votes'}` : ''}</em>${t >= .5 ? d >= r ? bar(duo.D[1], d, 'D') + bar(duo.R[1], r, 'R') : bar(duo.R[1], r, 'R') + bar(duo.D[1], d, 'D') : ''}${t - d - r > .5 ? bar('Others', t - d - r, 'I') : ''}<em>${num(pop)} ${pop === 1 ? 'person' : 'people'}, ${num(va)} of voting age${more ? `<br>${more}` : ''}</em>`
   H.hidden = false; H.className = ''; const b = $('map').getBoundingClientRect(), w = H.offsetWidth, h = H.offsetHeight, x = b.left + p.x, y = b.top + p.y
   H.style.left = `${Math.max(4, x + 16 + w > innerWidth ? x - w - 14 : x + 16)}px`; H.style.top = `${Math.max(4, Math.min(y + 16, innerHeight - h - 6))}px`
 }
