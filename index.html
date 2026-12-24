@@ -25,11 +25,17 @@
 </head>
 <body>
 <div id="boot" role="status"><img src="icons/icon.svg" alt=""><p>WarPig</p><i></i><small>Loading the map</small></div>
+<script>
+// If a visit lands in the minutes after an update, the browser can mix old files with new ones and nothing starts. Then: fetch one whole version, and open again
+(()=>{const mixed=m=>/does not provide an export|binding name|import not found|ambiguous indirect export/i.test(m||''),heal=m=>{if(!mixed(m)||!navigator.onLine)return;try{if(sessionStorage.warpigHeal)return;sessionStorage.warpigHeal=1}catch{return}const again=()=>location.reload();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(again,()=>0);else Promise.all(performance.getEntriesByType('resource').filter(e=>/\.(js|css)$/.test(e.name)&&e.name.startsWith(location.origin)).map(e=>fetch(e.name,{cache:'reload'}))).then(again,()=>0)}
+addEventListener('error',e=>heal(e.message));addEventListener('unhandledrejection',e=>heal(e.reason?.message))})()
+</script>
 <script>setTimeout(()=>{const b=document.querySelector('#boot small');if(b)b.textContent=navigator.onLine?'Still loading. The first visit takes longer on a slow connection.':'You\u2019re offline. WarPig needs the internet the first time it opens.'},9000)</script>
 <header id="top">
   <button class="sq" id="bLogo" aria-label="About WarPig"><img src="icons/icon.svg" alt="" width="43" height="43"></button>
   <button class="sq" id="bMaps" aria-label="Saved maps"></button>
   <button class="sq" id="bLevel" aria-label="Country or state"></button>
+  <button class="sq" id="bKind" aria-label="Office"></button>
   <button class="sq" id="bYear" aria-label="Election year"></button>
   <button id="bSource"></button>
   <button class="sq" id="bName" aria-label="Rename this map" title="Rename this map" hidden></button>
@@ -61,7 +67,7 @@
     </div>
     <div id="view" hidden></div>
   </section>
-  <div id="slide"><div class="ticks" id="ticks"></div><input type="range" id="date" aria-label="Election"><output id="dateText"></output></div>
+  <div id="slide"><button id="play1" aria-label="Play the years" title="Play the years (Space)" aria-pressed="false"></button><div class="ticks" id="ticks"></div><input type="range" id="date" aria-label="Election"><output id="dateText"></output><input type="range" id="date2" aria-label="Compared with" hidden><output id="dateText2" hidden></output></div>
   <button id="fold" aria-label="Hide the details" title="Hide the details"><svg class="ln" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
   <aside id="side"><div id="ring"></div><div id="party"></div><div id="info"></div></aside>
   <div id="note" hidden></div>

@@ -29,6 +29,25 @@ House results for November 3, 2026, adapted from **Early Returns** (https://earl
 
 What was changed: candidates' party lines were added together, write-ins were left out, and only candidates with at least 1% are listed after the top two. Every race was compared with a second count, and 206 of them, in 22 states, with the state's own files. Where they disagreed, the state's number is used: Alabama 1 and 5, Florida 5, Illinois 7, Louisiana 5 and 6 (the December runoff), Massachusetts 2, New York 5, South Carolina 4, and Wisconsin 7. A few names were respelled.
 
+## `votes/`: President, Senate, governor, counties, and the House before 1976
+
+These files are adapted from several open collections, most of them gathered by **zachzc3/politics** (https://github.com/zachzc3/politics). Parts of them are under Creative Commons Attribution-ShareAlike 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), so **these files carry that license.**
+
+| Part | Source |
+| --- | --- |
+| County returns for President, Senate and governor (`c/`) | Carlos Algara and Sharif Amlani, *Partisanship and Nationalization in American Elections* (CC0), and MIT Election Data and Science Lab (CC0) |
+| President before 1868 | Mapping Early American Elections (CC BY 4.0), A New Nation Votes, and Wikipedia (CC BY-SA 4.0) |
+| House, 1788 to 1974 | Bernard Tamas (CC0), Mapping Early American Elections (CC BY 4.0), A New Nation Votes, and Wikipedia (CC BY-SA 4.0) |
+| Smaller parties, and statewide totals since 1998 | FiveThirtyEight, *election-results* (CC BY 4.0), MIT, and Wikipedia |
+| Senate races in odd years, House special elections and 2026 | Early Returns (https://earlyreturns.vikramrai.com, CC BY-SA 4.0), and FiveThirtyEight |
+| Full names, parties and dates of service | unitedstates/congress-legislators (CC0) |
+
+What was changed: everything was put in one format by state, seat and year, and candidates' party lines were added together. Full names were added, slips were fixed, and seat totals were compared with each Congress's known party totals. Before 1840, many races survive only as shares of the vote or as the winner's name, and the app says so. Older county returns are often incomplete, so they don't always add up to the state's total.
+
+## `cty/` and `past/`
+
+`cty/` holds each state's counties as they were in each period, adapted from the Newberry Library's *Atlas of Historical County Boundaries* (John H. Long, editor) and, for recent years, the US Census Bureau. `past/` holds the congressional districts of the 1st to 94th Congresses, adapted from Jeffrey B. Lewis, Brandon DeVine, Lincoln Pitcher and Kenneth C. Martis (https://cdmaps.polisci.ucla.edu). Shapes are simplified, and small gaps between neighbors were closed.
+
 ## Everything else
 
 | File | Source |

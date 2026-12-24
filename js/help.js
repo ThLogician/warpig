@@ -4,14 +4,28 @@ import { $, esc, dialog, say, save } from './ui.js'
 import { play1 } from './app.js'
 const K = k => k.split(' ').map(x => x === '+' || x === 'to' ? x : `<kbd>${x}</kbd>`).join(' ')
 const KEYS = [
-  ['Exploring', [['Left Right', 'One election back or forward'], ['Down Up', 'Two elections back or forward'], ['T', 'Open Virginia, or close a state'], ['S', 'Map source'], ['M', 'Margins. Then 1 or 2 for a ready-made set'], ['C', 'Compare'], ['D', 'Draw districts'], ['Shift', 'Hold for votes in place of percents'], ['Esc', 'Close or go back']]],
+  ['Exploring', [['Left Right', 'One election back or forward'], ['Down Up', 'Several elections at once'], ['Space', 'Play through the years, and stop'], ['T', 'Next office: House, President, Senate, governor'], ['V', 'Open Virginia, or close a state'], ['S', 'Map source'], ['M', 'Margins. Then 1 or 2 for a ready-made set'], ['C', 'Compare'], ['D', 'Draw districts'], ['Shift', 'Hold for votes in place of percents'], ['Esc', 'Close or go back']]],
   ['Drawing', [['1 to 9', 'Choose a district. Type 1 2 quickly for 12'], ['0', 'Erase'], ['F', 'Paint'], ['E', 'Eraser'], ['H', 'Hand, to move the map'], ['Space', 'Hold to move the map for a moment'], ['G', 'Paint level: county, city, precinct, block'], ['[ ]', 'Smaller or larger brush'], ['X', 'Next unfinished district'], ['V', 'Next view: Statistics, Analyze and the rest'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y', 'Redo'], ['Ctrl', 'Hold and drag to paint a box']]],
   ['The map', [['B', 'Streets, on and off'], ['L', 'Topographic, on and off'], ['3', 'Tilt the map and raise the buildings'], ['P', 'How each precinct votes'], ['N', 'Population numbers']]],
-  ['Editing results', [['1 2', 'Give clicks to Democrats or Republicans'], ['0', 'Clicks make a tossup'], ['Shift', 'Hold and click to type a margin'], ['Enter', 'Done editing']]],
+  ['Editing results', [['1 to 9', 'Choose a party, in the order of its buttons'], ['0', 'Clicks make a tossup'], ['Shift', 'Hold and click to type a margin'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y', 'Redo'], ['Enter', 'Done editing']]],
 ]
 export function keys() { dialog(`<h2>Shortcuts</h2>${S.set.keys ? '' : '<p class="warn">Single-key shortcuts are off. Settings, Controls turns them back on.</p>'}<div class="keys">${KEYS.map(([t, l]) => `<section><h3>${t}</h3>${l.map(([k, w]) => `<div><span>${K(k)}</span><span>${w}</span></div>`).join('')}</section>`).join('')}</div><p class="dim">On a Mac, use Command in place of Ctrl. Hold Shift with G or V to step back.</p><div class="row"><button data-x>Close</button></div>`) }
 // Newest first. go: what "Show Me" opens
 export const NEWS = [
+  ['1.6.0', 'December 24, 2026', [
+    ['President, Senate and governors', 'Every race for President since 1788, and for the Senate and governor since 1914, next to the House. The new button at the top switches, and so does T.', 'P'],
+    ['County by county', 'Open a state to see how each county voted, on the counties of that year. In 1860, Virginia still reaches the Ohio River.'],
+    ['Every House since 1789', 'All 120 Congresses, with the districts of their day. The play button runs through them.', 'years'],
+    ['Seats over time', 'A chart of every year, for the country or any state. Tap a year to go there.', 'every'],
+    ['Special elections', 'The House seats filled between elections are listed under the chart, and on each seat\u2019s card.'],
+    ['Compare any two maps', 'Two sliders pick the years. Two different offices work too, so you can see who ran ahead of the ticket.'],
+    ['Results maps with names', 'Copy any election, then give states away, type every candidate\u2019s share, or add a party. Each map keeps its own undo.', 'charts'],
+    ['JacksonJude\u2019s files open here', 'Use Open a File for maps saved on his site. Yours can be saved as his files too.', 'charts'],
+    ['What\u2019s in a slice', 'Point at the ring to see which seats are in it, closest first. Click for all of them.'],
+    ['Party colors', 'Open a party\u2019s button for its five shades and some ready-made sets.'],
+    ['Popular vote, held seats and more', 'JacksonJude\u2019s choices for the ring and the map are in Settings, under Results.', 'results'],
+    ['Every election works offline', 'They arrive quietly in one small download. Keeping whole states is much faster too, and goes on after you close the window.', 'offline'],
+  ]],
   ['1.5.0', 'December 24, 2026', [
     ['Settings in one window', 'Every choice by topic, with a light theme, larger text, and a button that puts it all back.', 'settings'],
     ['The same drawing in two tabs', 'Changes in one now show up in the other. Before, the last one saved erased the other\u2019s work.'],

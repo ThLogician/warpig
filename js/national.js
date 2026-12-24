@@ -1,34 +1,48 @@
-// The flat national map: states or districts over shaded relief, with small-state buttons.
-import { S, STATES, FIPS, REDREW, load, races, seats, stateFill, fill, congress, id } from './model.js'
+// The flat national map: states or districts over shaded relief, with small-state buttons. Also the lines every state view is drawn from: districts since 1789, and counties as they were.
+import { S, STATES, FIPS, load, congress } from './model.js'
+import { now, races, main, stateFill, fill, REDREW, within } from './results.js'
 import { geoAlbersUsa, geoPath, feature, mesh } from '../lib/geo.js'
 import { $ } from './ui.js'
-const svg = $('us'), path = geoPath(), SMALL = ['NH', 'VT', 'MA', 'RI', 'CT', 'NJ', 'DE', 'MD'], ASPECT = 975 / 610
+const svg = $('us'), path = geoPath(), SMALL = ['NH', 'VT', 'MA', 'RI', 'CT', 'NJ', 'DE', 'MD'], ASPECT = 975 / 610, AREA = { ...FIPS, 11: 'DC' }
 const NUDGE = { LA: [-10, 0], FL: [14, 4], MI: [12, 24], ID: [0, 16], KY: [8, 2], CA: [-8, 0], WV: [-4, 5], HI: [-14, -12], AK: [0, -4], MN: [-4, 0], VA: [8, 3], NY: [4, 0], TN: [0, 1], OK: [8, 0] }
-let shapes, hooks
+let shapes, hooks, boxed = ''
 export async function setup(h) {
-  hooks = h; const t = await load('data/states.json'), list = feature(t, t.objects.states).features.filter(f => FIPS[f.id]); shapes = {}
-  for (const f of list) shapes[FIPS[f.id]] = { d: path(f), c: path.centroid(f) }
-  svg.innerHTML = `<defs><pattern id="flip" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3.5" height="7" fill="#000" opacity=".28"/></pattern></defs><g id="gS">${Object.entries(shapes).map(([s, x]) => `<path class="st" data-s="${s}" d="${x.d}"/>`).join('')}</g><g id="gD" hidden></g><g id="gF" fill="url(#flip)" style="pointer-events:none"></g><image href="data/relief.webp" width="975" height="610" style="pointer-events:none" id="gR"/><path class="ln" d="${path(mesh(t, t.objects.states, (a, b) => a !== b))}"/><path class="on" id="gH"/><g id="gT">${Object.entries(shapes).filter(([s]) => !SMALL.includes(s)).map(([s, { c }]) => `<text x="${c[0] + (NUDGE[s]?.[0] ?? 0)}" y="${c[1] + (NUDGE[s]?.[1] ?? 0)}">${s}</text>`).join('')}</g><g id="gB"></g>`
+  hooks = h; const t = await load('data/states.json'), list = feature(t, t.objects.states).features.filter(f => AREA[f.id]); shapes = {}
+  for (const f of list) shapes[AREA[f.id]] = { d: path(f), c: path.centroid(f) }
+  svg.innerHTML = `<defs><pattern id="flip" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3.5" height="7" fill="#000" opacity=".28"/></pattern></defs><g id="gS">${Object.entries(shapes).map(([s, x]) => `<path class="st" data-s="${s}" d="${x.d}"/>`).join('')}</g><g id="gD" hidden></g><g id="gF" fill="url(#flip)" style="pointer-events:none"></g><image href="data/relief.webp" width="975" height="610" style="pointer-events:none" id="gR"/><path class="ln" d="${path(mesh(t, t.objects.states, (a, b) => a !== b))}"/><path class="on" id="gH"/><g id="gT">${Object.entries(shapes).filter(([s]) => !SMALL.includes(s) && s !== 'DC').map(([s, { c }]) => `<text x="${c[0] + (NUDGE[s]?.[0] ?? 0)}" y="${c[1] + (NUDGE[s]?.[1] ?? 0)}">${s}</text>`).join('')}</g><g id="gX"></g><g id="gB"></g>`
   boxes(); new ResizeObserver(boxes).observe(svg)
-  const at = e => { const x = e.target.closest?.('[data-s]'); return x && [x.dataset.s, x.dataset.d === undefined ? null : +x.dataset.d] }
+  const at = e => { const x = e.target.closest?.('[data-s]'); return x && [within(x.dataset.s, now().y), x.dataset.d === undefined ? null : +x.dataset.d] }
   svg.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { const a = at(e); mark(a); h.hover(a, e) } })
   svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { mark(); h.hover(null) } })
   svg.addEventListener('click', e => { const a = at(e); if (a) h.tap(a, e); else h.hover(null) })
 }
+const scale = () => { const r = svg.getBoundingClientRect(), slim = innerWidth <= 640; return Math.min(r.width / 975, r.height / (slim ? 750 : 610)) || 1 }
 function boxes() {   // sized in screen pixels, so they stay easy to tap on any window
-  const r = svg.getBoundingClientRect(), slim = innerWidth <= 640; svg.setAttribute('viewBox', `0 0 975 ${slim ? 750 : 610}`); const k = Math.min(r.width / 975, r.height / (slim ? 750 : 610)) || 1, touch = matchMedia('(any-pointer:coarse)').matches
-  if (slim) { const w = 975 / 8, h = 44 / k; $('gB').innerHTML = SMALL.map((s, i) => `<g class="sm" data-s="${s}"><rect x="${i * w + 4}" y="${744 - h}" width="${w - 8}" height="${h}" rx="${4 / k}"/><text x="${(i + .5) * w}" y="${744 - h / 2}">${s}</text></g>`).join(''); if (shapes && hooks) paint(true); return }   // on a phone they sit in a row under the map
-  const h = Math.min((touch ? 44 : 24) / k, 340 / 8 - 3), w = (touch ? 54 : 46) / k, x = 975 - w, y0 = 250
-  $('gB').innerHTML = SMALL.map((s, i) => `<g class="sm" data-s="${s}"><rect x="${x}" y="${y0 + i * (h + 3)}" width="${w}" height="${h}" rx="${4 / k}"/><text x="${x + w / 2}" y="${y0 + i * (h + 3) + h / 2}">${s}</text></g>`).join(''); if (shapes && hooks) paint(true)
+  const slim = innerWidth <= 640; svg.setAttribute('viewBox', `0 0 975 ${slim ? 750 : 610}`); const k = scale(), touch = matchMedia('(any-pointer:coarse)').matches, l = [...SMALL, ...(now().k === 'P' && now().y > 1960 ? ['DC'] : [])], n = l.length; boxed = l.join()
+  const box = (s, x, y, w, h) => `<g class="sm" data-s="${s}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${4 / k}"/><text x="${x + w / 2}" y="${y + h / 2}">${s}</text></g>`
+  if (slim) { const w = 975 / n, h = 44 / k; $('gB').innerHTML = l.map((s, i) => box(s, i * w + 4, 744 - h, w - 8, h)).join('') }   // on a phone they sit in a row under the map
+  else { const y0 = 250, h = Math.min((touch ? 44 : 24) / k, 340 / n - 3), w = (touch ? 54 : 46) / k; $('gB').innerHTML = l.map((s, i) => box(s, 975 - w, y0 + i * (h + 3), w, h)).join('') }
+  if (shapes && hooks) paint(true)
 }
-export function mark(a) { const h = $('gH'); if (h) h.setAttribute('d', !a ? '' : a[1] === null ? shapes[a[0]].d : $('gD').querySelector(`[data-s="${a[0]}"][data-d="${a[1]}"]`)?.getAttribute('d') ?? '') }
+// Small numbered squares where one state decides more than one thing: Maine's and Nebraska's districts, and a special Senate race beside the regular one
+function extras() {
+  const { k } = now(), z = scale(), side = (z < .55 ? 16 : 21) / z, o = []; if (k === 'P' || k === 'S') for (const s of k === 'P' ? ['ME', 'NE'] : Object.keys(STATES)) {
+    const l = races(s).filter(r => r.d), [dx, dy] = { ME: [6, -34], NE: [12, 12] }[s] ?? [NUDGE[s]?.[0] ?? 0, (NUDGE[s]?.[1] ?? 0) + 12], c = shapes[s].c, y = c[1] + (s === 'ME' ? -14 : 0) + (s === 'ME' ? -20 : dy) / scale(); l.forEach((r, i) => { const x = Math.min(c[0] + dx, 973 - l.length / 2 * (side + 2)) + (i - l.length / 2) * (side + 2); o.push(`<g class="sq" data-s="${s}" data-d="${r.d}"><rect x="${x - 3}" y="${y - 3}" width="${side + 6}" height="${side + 12}" fill="transparent" stroke="none"/><rect class="q" x="${x}" y="${y}" width="${side}" height="${side}" rx="${3 / scale()}" style="fill:${fill(r)}"/><text x="${x + side / 2}" y="${y + side / 2}" style="font-size:${(z < .55 ? 10.5 : 12) / z}px">${k === 'P' ? r.d : 'S'}</text></g>`) })
+  } $('gX').innerHTML = o.join('')
+}
+export function mark(a) { const h = $('gH'); if (h) h.setAttribute('d', !a ? '' : a[1] === null || now().k !== 'H' ? Object.keys(shapes).filter(s => within(s, now().y) === a[0]).map(s => shapes[s].d).join('') : $('gD').querySelector(`[data-s="${a[0]}"][data-d="${a[1]}"]`)?.getAttribute('d') ?? '') }
 
 // ---- districts, unpacked from the same small files the state view uses ----
 const proj = geoAlbersUsa().scale(1300).translate([487.5, 305]), geo = geoPath(proj)
-// Lines first used in 2026 sit in a file of their own. The other states kept the ones from 2024.
-const version = async (st, n) => { if (n > 119) { if (REDREW.includes(st)) return (await load('data/lines/2026.json'))[st]; n = 119 } const f = await load(`data/lines/${st}.json`), k = Object.keys(f).find(k => { const [a, b] = k.split('_').map(Number); return n >= a && n <= b }); return k && f[k] }
-export async function lines(st, n = congress(S.year)) { const v = await version(st, n); return v && unpack(v) }
-export async function whole(st, n = congress(S.year)) { const v = await version(st, n); return v && rim(v) }
+// From the first Congress to the 94th, each version of a state's map is a small file of its own. Later ones share a file for each state, and lines first used in 2026 sit apart: the other states kept the ones from 2024.
+const version = async (st, n) => {
+  if (n < 95) { const l = (await load('data/past/i.json'))[st]?.findLast(v => v[0] <= n); return l && load(`data/past/${st}-${l[1]}.json`) }
+  if (n > 119) { if (REDREW.includes(st)) return (await load('data/lines/2026.json'))[st]; n = 119 } const f = await load(`data/lines/${st}.json`), k = Object.keys(f).find(k => { const [a, b] = k.split('_').map(Number); return n >= a && n <= b }); return k && f[k]
+}
+export async function lines(st, n = congress(now().y)) { const v = await version(st, n); return v && unpack(v) }
+export async function whole(st, n = congress(now().y)) { const v = await version(st, n); return v && rim(v) }
+// Counties as they were that year: { geo, edge, names }
+export async function counties(st, y = now().y) { const l = (await load('data/cty/i.json'))[st]; if (!l) return null; const v = await load(`data/cty/${st}-${l.findLast(a => a <= y) ?? l[0]}.json`); return { geo: unpack(v), edge: rim(v), names: v.n } }
 // The outside edge of all the districts together: the borders that only one district touches, joined end to end
 export function rim(v) {
   if (v.rim) return v.rim; const [s, t] = v.t, uses = new Map(), ends = new Map(), rings = []; for (const [, k, a] of v.g) for (const p of k === 'M' ? a : [a]) for (const r of p) for (const i of r) { const j = i < 0 ? ~i : i; uses.set(j, (uses.get(j) ?? 0) + 1) }
@@ -45,18 +59,19 @@ export function unpack(v) {
 }
 let shown = null
 async function districts() {
-  const y = S.year, all = await Promise.all(Object.keys(STATES).map(async s => [s, await lines(s, congress(y))])); if (y !== S.year || shown === y) return
+  const y = now().y, all = await Promise.all(Object.keys(STATES).map(async s => [s, await lines(s, congress(y)).catch(() => null)])); if (y !== now().y || shown === y) return
   // the projection expects outer rings to run clockwise
   const turn = g => ({ type: 'MultiPolygon', coordinates: g.coordinates.map(p => p.map((r, i) => { let a = 0; for (let j = 0, k = r.length - 1; j < r.length; k = j++) a += (r[j][0] - r[k][0]) * (r[j][1] + r[k][1]); return (a > 0) === (i === 0) ? r : r.slice().reverse() })) })
   $('gD').innerHTML = all.map(([s, g]) => g ? g.features.map(f => `<path class="ds" data-s="${s}" data-d="${f.properties.d}" d="${geo(turn(f.geometry)) ?? ''}"/>`).join('') : '').join(''); shown = y
 }
 export async function paint(quick) {
-  const byD = S.set.national === 'districts'; let f = ''; if (!$('gS')) return
-  $('gR').style.display = S.set.relief ? '' : 'none'; $('gS').style.display = byD ? 'none' : ''; $('gT').style.display = byD ? 'none' : ''
-  const g = $('gD'); byD ? g.removeAttribute('hidden') : g.setAttribute('hidden', ''); g.style.display = byD ? '' : 'none'
-  for (const e of svg.querySelectorAll('.st')) e.style.fill = stateFill(e.dataset.s)
-  for (const e of svg.querySelectorAll('.sm rect')) e.style.fill = stateFill(e.parentNode.dataset.s)
-  if (byD && !quick) { await districts(); const c = {}; for (const s in STATES) for (const r of races(s)) c[s + r.d] = r; const one = {}; for (const s in STATES) { const l = races(s); if (l.length === 1) one[s] = l[0] } for (const e of g.children) { const r = c[e.dataset.s + e.dataset.d] ?? one[e.dataset.s]; e.style.fill = r ? fill(r) : '#333'; if (r?.flip && S.set.flips) f += `<path d="${e.getAttribute('d')}"/>` } }
+  if (!$('gS')) return; const { k, y } = now(), byD = k === 'H' && S.set.national === 'districts', stripes = S.set.flips && !S.cmp; let f = ''; if (!quick && boxed.includes('DC') !== (k === 'P' && y > 1960)) return boxes()
+  $('gR').style.display = S.set.relief ? '' : 'none'; $('gS').style.display = byD ? 'none' : ''; $('gT').style.display = byD ? 'none' : ''; $('gX').style.display = byD ? 'none' : ''
+  const g = $('gD'); byD ? g.removeAttribute('hidden') : g.setAttribute('hidden', ''); g.style.display = byD ? '' : 'none'; const tint = {}; for (const s in shapes) tint[s] = stateFill(s)
+  for (const e of svg.querySelectorAll('.st')) e.style.fill = tint[e.dataset.s]
+  for (const e of svg.querySelectorAll('.sm rect')) e.style.fill = tint[e.parentNode.dataset.s]
+  if (!byD) { extras(); if (k !== 'H' && stripes) for (const s in shapes) if (main(within(s, y))?.flip) f += `<path d="${shapes[s].d}"/>` }
+  if (byD && !quick) { await districts(); const c = {}, one = {}; for (const s in STATES) { const l = races(s); for (const r of l) c[s + r.d] = r; if (l.length === 1) one[s] = l[0] } for (const e of g.children) { const r = c[e.dataset.s + e.dataset.d] ?? one[e.dataset.s]; e.style.fill = r ? fill(r) : '#2f3036'; if (r?.flip && stripes) f += `<path d="${e.getAttribute('d')}"/>` } }
   $('gF').innerHTML = f
 }
-export { seats, id, ASPECT }
+export { ASPECT }

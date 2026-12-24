@@ -40,8 +40,8 @@ const RAMP = [[0, '#2c5a44'], [.03, '#3f7350'], [.09, '#6f955b'], [.18, '#a9a866
 const RISE = k => ['interpolate', ['linear'], ['zoom'], 13, ['*', 1.9, ['get', k]], 15.2, ['*', 1.15, ['get', k]], 16.5, ['get', k]]
 const light = () => S.set.quality === 'light' || S.set.quality === 'auto' && slow > 0
 const ratio = () => Math.min(devicePixelRatio || 1, light() ? 1 : S.set.quality === 'full' ? 3 : 2)
-export async function setup() {
-  if (map) return
+let going; export const setup = () => going ??= build().catch(e => { going = null; map = null; throw e })   // once, even when two parts ask at the same moment
+async function build() {
   shipped = new Set(await load('data/terrain/index.json'))
   const src = data => ({ type: 'geojson', data: data ?? EMPTY, tolerance: .2, buffer: 64 })
   map = new gl.Map({
@@ -242,6 +242,7 @@ export function building(p) {
   if (!standing()) return null; const f = map.queryRenderedFeatures([p.x, p.y], { layers: ['tall', 'tallb'], validate: false })[0]; if (!f) return null
   const r = (f.geometry.type === 'Polygon' ? f.geometry.coordinates : f.geometry.coordinates[0])[0]; let x = 0, y = 0; for (let i = 1; i < r.length; i++) { x += r[i][0]; y += r[i][1] } return { u: f.properties.u, g: f.properties.g - 1, at: [x / (r.length - 1), y / (r.length - 1)] }
 }
+let slim = false; export const lite = v => { if (slim !== v) { slim = v; see('county', !v); look() } }   // counties need thinner borders than districts
 export const strong = v => { if (vivid !== v) { vivid = v; look() } }   // precinct shading needs more color than districts do
 const ours = () => map.getLayersOrder().filter(l => l.startsWith('st-')), streets = () => S.set.streets && !S.set.topo, dark = () => LOOK().id === 'night'
 // What his look changes while streets are showing: light land, quieter shading, and lines that stand clear of the roads
@@ -278,7 +279,7 @@ export function look() {
   see('hills', s.relief || T); see('tint', T); for (const l of ['water', 'wet', 'streams']) see(l, !on && (s.water || T)); for (const l of ['water', 'wet']) map.setPaintProperty(l, 'fill-color', T ? '#2f6f9f' : LOOK().water); map.setPaintProperty('streams', 'line-color', T ? '#2f6f9f' : LOOK().stream); const z = home?.zoom ?? 6; map.setPaintProperty('streams', 'line-opacity', T ? .9 : ['interpolate', ['linear'], ['zoom'], z + .35, 0, z + 1.1, .75]); see('towns', s.towns && !on && !shows('T')); see('cnames', s.towns && !on && !shows('C'))
   if (T) map.setPaintProperty('tint', 'color-relief-color', ['interpolate', ['linear'], ['elevation'], ...RAMP.flatMap(([t, c]) => [(lo + (hi - lo) * t) / 3.28084, c])])
   const c = T || s.contours, r = s.ridges, t = `topo://{z}-{x}-{y}/${c ? 1 : 0}${r ? 1 : 0}${hi - lo < 1000 ? 10 : hi - lo < 2500 ? 5 : 1}`; see('topo', c || r); if ((c || r) && t !== tiles) { tiles = t; map.getSource('topo').setTiles([t]) }
-  full.area = full.seats = pale ? .12 : T ? controls.drawing ? .3 : 0 : s.strength / (on ? vivid ? 150 : 225 : 100); for (const l of ['units', 'pieces', 'blocks']) map.setPaintProperty(l, 'fill-opacity', full.area); for (const l of ['lines', 'dist']) map.setPaintProperty(l, 'line-width', ['interpolate', ['linear'], ['zoom'], 6, T ? 2.6 : 1.8, 10, T ? 4.4 : 3.6, 15, T ? 6 : 5])
+  full.area = full.seats = pale ? .12 : T ? controls.drawing ? .3 : 0 : s.strength / (on ? vivid ? 150 : 225 : 100); for (const l of ['units', 'pieces', 'blocks']) map.setPaintProperty(l, 'fill-opacity', full.area); for (const l of ['lines', 'dist']) map.setPaintProperty(l, 'line-width', slim && l === 'lines' ? ['interpolate', ['linear'], ['zoom'], 5, T ? 1 : .6, 10, T ? 2.4 : 1.7] : ['interpolate', ['linear'], ['zoom'], 6, T ? 2.6 : 1.8, 10, T ? 4.4 : 3.6, 15, T ? 6 : 5])
   dress(); const w = wear(); for (const l of ['land', 'land2']) map.setPaintProperty(l, 'fill-color', pale ? w.pale : w.land); full.mask = full.mask2 = on ? s.neighbors ? .35 : .68 : s.neighbors ? .72 : 1; veil(); if (three) map.setTerrain({ source: 'dem', exaggeration: s.height }); map.setPixelRatio(ratio()); controls.twoFingers = s.move === 'two'; controls.swipe = s.swipe === 'zoom' || s.move !== 'two' ? 'zoom' : 'move'; $('mTopo').setAttribute('aria-pressed', !!T)
 }
 // His look: background, borders, shading and labels
