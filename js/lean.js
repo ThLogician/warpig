@@ -1,7 +1,7 @@
 // How each precinct votes: the key, the card beside the pointer, and the one-tap view while exploring a state. Drawing uses the same key and card.
 import { S, SHADE, lead, duo } from './model.js'
 import { $, esc, num, open, say } from './ui.js'
-import { land, votesOf, voteName, hasVote, pickVote, recent, guessed, inOrder, gap } from './plan.js'
+import { land, votesOf, voteName, howReal, hasVote, pickVote, recent, aside, inOrder, gap } from './plan.js'
 import { CREDIT, ROW, unlock } from './hub.js'
 import { leanTone } from './looks.js'
 import { shapeOf } from './shape.js'
@@ -10,7 +10,7 @@ export const NOBODY = '#8b8a86'   // nobody voted here
 const H = $('hover'), K = $('key')
 export const ramp = f => `<i style="background:linear-gradient(90deg,${[...Array(17)].map((_, i) => f(i / 16)).join()})"></i>`
 export const scale = (head, more, f, marks) => `<b>${head}</b><small>${more}</small>${ramp(f)}<span>${marks.map(m => `<u>${m}</u>`).join('')}</span>`
-export const leanKey = v => scale('Precinct lean', `${voteName(v)} \u25BE`, x => leanTone(x * 160 - 80), [`${duo.R[0]} +80`, `${duo.R[0]} +40`, 'Even', `${duo.D[0]} +40`, `${duo.D[0]} +80`])
+export const leanKey = (v, L) => scale('Precinct lean', `${voteName(v)}${L && howReal(L, v) ? `, ${howReal(L, v)}` : ''} \u25BE`, x => leanTone(x * 160 - 80), [`${duo.R[0]} +80`, `${duo.R[0]} +40`, 'Even', `${duo.D[0]} +40`, `${duo.D[0]} +80`])
 export function key(html, go) { K.hidden = !html; if (html && K.innerHTML !== html) K.innerHTML = html; K.onclick = go ?? null; K.disabled = !go }
 // One precinct or block: who won it and by how much, and who lives there
 export function card({ name, sub, d, r, all, pop, va, more }, p) {
@@ -27,8 +27,8 @@ export function ring(L, i, at) { if (i === ringed) return; ringed = i; sm.set('s
 // ---- while exploring ----
 let on = null, vote = ''
 export const showing = () => !!on
-const paint = () => { const { L } = on, [d, r, all] = votesOf(L, vote, 0); for (let i = 0; i < L.n; i++) { const c = d[i] + r[i] > 0 ? leanTone(gap(d[i], r[i], all[i])) : NOBODY; sm.map.setFeatureState({ source: 'units', sourceLayer: 'p', id: i }, { c }); sm.stain('p', i, c) } key(leanKey(vote), () => open(K, votes(L, vote, v => { vote = v; paint() }, async () => { const v = await unlock(L); if (v && on?.L === L) { vote = v; paint() } }))); sm.thank(recent(vote) ? CREDIT.map : '') }
-export const votes = (L, now, go, more) => { const all = Object.keys(L.u.votes).filter(k => more || !recent(k)); return [...(more && !L.newer ? [{ t: ROW, go: more }] : []), ...inOrder(all).map(k => ({ t: voteName(k), on: k === now, go: () => go(k) }))] }
+const paint = () => { const { L } = on, [d, r, all] = votesOf(L, vote, 0); for (let i = 0; i < L.n; i++) { const c = d[i] + r[i] > 0 ? leanTone(gap(d[i], r[i], all[i])) : NOBODY; sm.map.setFeatureState({ source: 'units', sourceLayer: 'p', id: i }, { c }); sm.stain('p', i, c) } key(leanKey(vote, L), () => open(K, votes(L, vote, v => { vote = v; paint() }, async () => { const v = await unlock(L); if (v && on?.L === L) { vote = v; paint() } }))); sm.thank(recent(vote) ? CREDIT.map : '') }
+export const votes = (L, now, go, more) => { const all = Object.keys(L.u.votes).filter(k => more || !recent(k)); return [...(more && !L.newer ? [{ t: ROW, go: more }] : []), ...inOrder(all).map(k => ({ t: voteName(k), s: howReal(L, k), on: k === now, go: () => go(k) }))] }
 const away1 = () => { if (on) away() }; addEventListener('tall', () => { if (on) paint() }); export const again = () => { if (on) paint() }
 export async function explore(yes = !on) {
   sm.map?.off('movestart', away1); $('mLean').setAttribute('aria-pressed', !!yes); if (!yes) { if (on) { on = null; key(); uncard(); ring(null, -1); sm.see('units', false); sm.edge('fine', false); sm.fills(true); sm.strong(false); sm.bare3(); sm.thank('') } return }
@@ -37,6 +37,6 @@ export async function explore(yes = !on) {
 }
 export function under(p) {   // the card for this spot, or nothing off the edge of the state
   const { L } = on, q = sm.map.unproject([p.x, p.y]), i = sm.building(p)?.u ?? L.find(q.lng, q.lat); ring(L, i); if (i < 0) return uncard(); const [d, r, all] = votesOf(L, vote, 0)
-  card({ name: `${L.u.names[i] || L.u.ids[i]}, ${L.u.counties[L.u.county[i]]}`, sub: `${voteName(vote)}${guessed(L, i, vote) ? ' (estimate)' : ''}`, d: d[i], r: r[i], all: all[i], pop: L.u.pop[0][i], va: L.u.vap[0][i] }, p)
+  card({ name: `${L.u.names[i] || L.u.ids[i]}, ${L.u.counties[L.u.county[i]]}`, sub: `${voteName(vote)}${aside(L, i, vote)}`, d: d[i], r: r[i], all: all[i], pop: L.u.pop[0][i], va: L.u.vap[0][i] }, p)
 }
 export const away = () => { ring(null, -1); uncard() }

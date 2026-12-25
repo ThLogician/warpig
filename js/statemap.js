@@ -49,7 +49,7 @@ async function build() {
     style: {
       version: 8, 'font-faces': FONTS, sources: {
         dem: { type: 'raster-dem', tiles: ['dem://{z}-{x}-{y}'], tileSize: 512, encoding: 'terrarium', maxzoom: 13, minzoom: 2 }, hills: { type: 'raster-dem', tiles: ['dem://{z}-{x}-{y}'], tileSize: 512, encoding: 'terrarium', maxzoom: 14, minzoom: 2 },
-        topo: { type: 'raster', tiles: ['topo://{z}-{x}-{y}/001'], tileSize: 512, minzoom: 2, maxzoom: 14 }, water: src(), towns: src(), cnames: src(), pins: src(), over: src(), dots: src(),
+        topo: { type: 'raster', tiles: ['topo://{z}-{x}-{y}/001'], tileSize: 512, minzoom: 2, maxzoom: 14 }, water: src(), towns: src(), cnames: src(), pins: src(), dots: src(),
         land: src(), area: { ...src(), promoteId: 'd' }, units: cut('u', '-', 0), blocks: cut('b', '-', 0, { minzoom: 12 }), dist: cut('d', '-', 0), seats: cut('a', '-', 0), pieces: src(), land2: src(), mask2: src(), lines: src(), mask: src(), extra: src(), spot: src(), other: src(), names: src(), house: cut('h', '-', 0, { minzoom: 13 }), pop: src(), counts: cut('n', '-', 0, { minzoom: 12 }) },
       layers: [
         { id: 'bg', type: 'background', paint: { 'background-color': '#000' } },
@@ -80,7 +80,6 @@ async function build() {
         { id: 'dist', type: 'line', source: 'dist', 'source-layer': 'd', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#101116', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.8, 10, 3.6] } },
         { id: 'other', type: 'line', source: 'other', layout: { 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 2.2, 'line-dasharray': [2.5, 1.6] } },
         { id: 'pick', type: 'line', source: 'area', filter: ['==', ['get', 'd'], -1], paint: { 'line-color': '#fff', 'line-width': 2.6 } },
-        { id: 'over', type: 'line', source: 'over', layout: { 'line-join': 'round' }, paint: { 'line-color': '#7fe0ff', 'line-width': 1.8 } },
         ...[['tall', 'p'], ['tallb', 'b']].map(([id, l]) => ({ id, type: 'fill-extrusion', source: 'house', 'source-layer': l, minzoom: 13, layout: { visibility: 'none', 'fill-extrusion-roof-shape': ['match', ['get', 'r'], 1, 'hipped', 'flat'] }, paint: { 'fill-extrusion-color': '#ddd', 'fill-extrusion-height': RISE('h'), 'fill-extrusion-base': RISE('b'), 'fill-extrusion-ambient-occlusion-wall-intensity': .35, 'fill-extrusion-ambient-occlusion-wall-radius': 5 } })),
         { id: 'mask', type: 'fill', source: 'mask', paint: { 'fill-color': '#000', 'fill-antialias': false } }, { id: 'mask2', type: 'fill', source: 'mask2', minzoom: SOON, paint: { 'fill-color': '#000', 'fill-antialias': false } },
         { id: 'cnames', type: 'symbol', source: 'cnames', minzoom: 7.4, layout: { 'icon-image': ['get', 'i'], 'icon-padding': 3 } },
@@ -159,6 +158,29 @@ export function spot(g) {
 }
 const given = new Map()
 export const set = (k, d) => { if (['names', 'towns', 'cnames', 'pins'].includes(k)) given.set(k, d ?? EMPTY); map.getSource(k)?.setData(d ?? EMPTY) }
+// ---- custom layers: his own files and other maps, see-through, above everything he paints ----
+// l: the layers, top one first. Each has { id, geo, on, c, w, d, s, f, own }. Its shapes carry k: f a filled shape, l a line, p a landmark, t a label
+let held = []
+const DASH = [null, [3, 2], [.1, 2]], rim1 = c => { const v = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return v[0] * .3 + v[1] * .59 + v[2] * .11 > 95 ? '#0b0d14' : '#ffffff' }   // a thin edge that keeps a line clear of any color under it
+export function tops(l) {
+  const ids = l.map(t => 'top-' + t.id), is = k => ['==', ['get', 'k'], k], round = { 'line-join': 'round', 'line-cap': 'round' }; for (const k of held) if (!ids.includes(k)) { for (const p of 'fhlptn') map.removeLayer(k + p); map.removeSource(k) }
+  for (const [i, t] of [...l.entries()].reverse()) {
+    const k = ids[i], s = map.getSource(k), text = (size, more) => ({ visibility: 'none', 'text-field': ['get', 'n'], 'text-font': ['Cabin Bold'], 'text-size': size, 'text-max-width': 9, 'text-line-height': 1.1, ...more })
+    if (!s) {
+      map.addSource(k, { type: 'geojson', data: t.geo, tolerance: .2, buffer: 64 })
+      map.addLayer({ id: k + 'f', type: 'fill', source: k, filter: is('f'), paint: { 'fill-antialias': false } }, 'dots'); for (const p of 'hl') map.addLayer({ id: k + p, type: 'line', source: k, filter: is('l'), layout: round }, 'tall')
+      map.addLayer({ id: k + 'p', type: 'circle', source: k, filter: is('p'), paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3.5, 12, 6.5], 'circle-stroke-width': 1.6 } }, 'pins')
+      map.addLayer({ id: k + 't', type: 'symbol', source: k, filter: is('t'), layout: text(['interpolate', ['linear'], ['zoom'], 6, 13, 11, 17], { 'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': .9, 'symbol-sort-key': ['get', 'z'], 'text-padding': 2 }) }, 'pins')
+      map.addLayer({ id: k + 'n', type: 'symbol', source: k, filter: is('p'), layout: text(13, { 'text-anchor': 'left', 'text-justify': 'left', 'text-offset': [.8, 0], 'text-optional': true }) }, 'pins')
+    } else { if (s.was !== t.geo) s.setData(t.geo); map.moveLayer(k + 'f', 'dots'); for (const p of 'hl') map.moveLayer(k + p, 'tall'); for (const p of 'ptn') map.moveLayer(k + p, 'pins') }
+    map.getSource(k).was = t.geo; const put = (p, n, v) => map.setPaintProperty(k + p, n, v), on = c => t.on.includes(c), edge = rim1(t.c), line = ['coalesce', ['get', 'lc'], t.c]
+    for (const [p, c] of [['f', 'f'], ['h', 'l'], ['l', 'l'], ['p', 'p'], ['n', 'p'], ['t', 't']]) see(k + p, on(c))
+    put('f', 'fill-color', t.own ? ['coalesce', ['get', 'c'], t.c] : t.c); put('f', 'fill-opacity', ['*', t.f / 100, ['coalesce', ['get', 'o'], 1]]); const wide = ['interpolate', ['linear'], ['zoom'], 5, t.w * .7, 10, t.w, 15, t.w * 1.5], ring = ['interpolate', ['linear'], ['zoom'], 5, t.w * .7 + 1.6, 10, t.w + 2.4, 15, t.w * 1.5 + 3], o = ['*', t.s / 100, ['coalesce', ['get', 'q'], 1]]
+    put('l', 'line-color', t.own ? line : t.c); put('l', 'line-width', wide); put('l', 'line-opacity', o); put('l', 'line-dasharray', DASH[t.d] ?? undefined); put('h', 'line-color', edge); put('h', 'line-width', ring); put('h', 'line-opacity', ['*', .5, o]); put('h', 'line-dasharray', DASH[t.d] ? DASH[t.d].map(v => v * t.w / (t.w + 2.4)) : undefined)
+    put('p', 'circle-color', t.own ? ['coalesce', ['get', 'c'], t.c] : t.c); put('p', 'circle-stroke-color', edge); put('p', 'circle-opacity', t.s / 100); for (const p of 'tn') { put(p, 'text-color', t.c); put(p, 'text-halo-color', edge === '#ffffff' ? 'rgba(255,255,255,.85)' : 'rgba(8,10,18,.82)'); put(p, 'text-halo-width', 1.8); put(p, 'text-opacity', Math.max(.35, t.s / 100)) }
+  }
+  held = ids
+}
 // District numbers. In a small state they're nudged apart so none hides another. In a crowded one, the largest districts keep theirs until he zooms in.
 let labels = []
 export const names = list => { labels = list.filter(x => x.at); map.setLayoutProperty('names', 'icon-allow-overlap', labels.length < 20); spread() }

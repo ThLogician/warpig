@@ -5,13 +5,17 @@ import { play1 } from './app.js'
 const K = k => k.split(' ').map(x => x === '+' || x === 'to' ? x : `<kbd>${x}</kbd>`).join(' ')
 const KEYS = [
   ['Exploring', [['Left Right', 'One election back or forward'], ['Down Up', 'Several elections at once'], ['Space', 'Play through the years, and stop'], ['T', 'Next office: House, President, Senate, governor'], ['V', 'Open Virginia, or close a state'], ['S', 'Map source'], ['M', 'Margins. Then 1 or 2 for a ready-made set'], ['C', 'Compare'], ['D', 'Draw districts'], ['Shift', 'Hold for votes in place of percents'], ['Esc', 'Close or go back']]],
-  ['Drawing', [['1 to 9', 'Choose a district. Type 1 2 quickly for 12'], ['0', 'Erase'], ['F', 'Paint'], ['E', 'Eraser'], ['H', 'Hand, to move the map'], ['Space', 'Hold to move the map for a moment'], ['G', 'Paint level: county, city, precinct, block'], ['[ ]', 'Smaller or larger brush'], ['X', 'Next unfinished district'], ['V', 'Next view: Statistics, Analyze and the rest'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y', 'Redo'], ['Ctrl', 'Hold and drag to paint a box']]],
+  ['Drawing', [['1 to 9', 'Choose a district. Type 1 2 quickly for 12'], ['0', 'Erase'], ['F', 'Paint'], ['E', 'Eraser'], ['H', 'Hand, to move the map'], ['Space', 'Hold to move the map for a moment'], ['G', 'Paint level: county, city, precinct, block'], ['[ ]', 'Smaller or larger brush'], ['X', 'Next unfinished district'], ['O', 'Custom layers, on and off'], ['V', 'Next view: Statistics, Analyze and the rest'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y', 'Redo'], ['Ctrl', 'Hold and drag to paint a box']]],
   ['The map', [['B', 'Streets, on and off'], ['L', 'Topographic, on and off'], ['3', 'Tilt the map and raise the buildings'], ['P', 'How each precinct votes'], ['N', 'Population numbers']]],
   ['Editing results', [['1 to 9', 'Choose a party, in the order of its buttons'], ['0', 'Clicks make a tossup'], ['Shift', 'Hold and click to type a margin'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y', 'Redo'], ['Enter', 'Done editing']]],
 ]
 export function keys() { dialog(`<h2>Shortcuts</h2>${S.set.keys ? '' : '<p class="warn">Single-key shortcuts are off. Settings, Controls turns them back on.</p>'}<div class="keys">${KEYS.map(([t, l]) => `<section><h3>${t}</h3>${l.map(([k, w]) => `<div><span>${K(k)}</span><span>${w}</span></div>`).join('')}</section>`).join('')}</div><p class="dim">On a Mac, use Command in place of Ctrl. Hold Shift with G or V to step back.</p><div class="row"><button data-x>Close</button></div>`) }
 // Newest first. go: what "Show Me" opens
 export const NEWS = [
+  ['1.9.0', 'December 25, 2026', [
+    ['Custom Layers', 'Lay another map over the one you\u2019re drawing, see-through, and trace its lines. Open a District Shapes file from Dave\u2019s, a shapefile or KML, or choose one of your own maps or a real one. Lines, fill, labels and landmarks each have a switch.', 'tops'],
+    ['November 2026 votes in every state', 'They\u2019re at the top of the list of votes for any drawing. Virginia and North Carolina have their real counts everywhere, and 26 more states have them for many precincts. The rest are estimates that add up to the real results, and they\u2019re marked.', 'votes'],
+  ]],
   ['1.8.0', 'December 24, 2026', [
     ['How precincts voted in November 2026', 'Louisiana, Maryland, Mississippi, New Mexico, South Carolina and Vermont are in, for Senate, governor, House and more. Pick them wherever votes are listed. Where precinct lines have changed since 2020, the card says it\u2019s an estimate.'],
     ['Streets without the internet', 'If the street service is down, or you\u2019re offline, main roads, rivers and towns that come with WarPig stand in for it. The full streets come back by themselves.'],

@@ -1,23 +1,23 @@
-// Drawing extras that open now and then: vote blends, landmarks, an outside file on top, the dot map and earlier versions.
+// Drawing extras that open now and then: vote blends, landmarks, the dot map and earlier versions.
 import { versions } from './model.js'
 import { $, esc, num, dialog, say } from './ui.js'
 import * as sm from './statemap.js'
 import * as dr from './draw.js'
-import { voteName, unrle, late, inOrder } from './plan.js'
+import { voteName, howReal, unrle, late, inOrder } from './plan.js'
 import { startDraw } from './app.js'
 const close = '<button data-x>Close</button>'
 
 // ---- a blend of elections ----
 export function blend() {
   const { L, P } = dr, all = inOrder(Object.keys(L.u.votes).filter(k => !k.endsWith('_COMP') && (!dr.M.ch || !late(k)))), on = new Set(P.vote.startsWith('mix:') ? P.vote.slice(4).split('+') : all.filter(k => /_PRES$/.test(k)).slice(0, 2))
-  const d = dialog(`<h2>Build a blend</h2><p class="dim">One race can be skewed by its candidates. A blend averages several, and each counts the same no matter how many people voted.</p><div style="columns:2 220px">${all.map(k => `<label style="display:flex;align-items:center;gap:10px;min-height:44px;margin:0;color:var(--ink)"><input type="checkbox" value="${k}" ${on.has(k) ? 'checked' : ''}>${voteName(k)}</label>`).join('')}</div><div class="row"><button class="go1" id="k">Use This Blend</button><button data-x>Cancel</button></div>`)
+  const d = dialog(`<h2>Build a blend</h2><p class="dim">One race can be skewed by its candidates. A blend averages several, and each counts the same no matter how many people voted.</p><div style="columns:2 220px">${all.map(k => `<label style="display:flex;align-items:center;gap:10px;min-height:44px;margin:0;color:var(--ink)"><input type="checkbox" value="${k}" ${on.has(k) ? 'checked' : ''}><span>${voteName(k)}${howReal(L, k) ? ` <small class="dim">${howReal(L, k)}</small>` : ''}</span></label>`).join('')}</div><div class="row"><button class="go1" id="k">Use This Blend</button><button data-x>Cancel</button></div>`)
   const list = () => [...d.querySelectorAll('input:checked')].map(x => x.value), k = d.querySelector('#k'), look = () => { k.disabled = list().length < 2 }; d.onchange = look; look()
   k.onclick = () => { dr.setVote('mix:' + list().join('+')); d.close(); d.onchange = null; say(`Votes: ${voteName(dr.P.vote)}`) }
 }
 
-// ---- landmarks and an outside file, saved with the map ----
+// ---- landmarks, saved with the map ----
 export function marks() {
-  const M = dr.M, p = M.pins ?? []; sm.set('pins', p.length ? { type: 'FeatureCollection', features: p.map(q => ({ type: 'Feature', properties: { i: 'p:' + q.t }, geometry: { type: 'Point', coordinates: [q.x, q.y] } })) } : null); sm.set('over', M.over?.geo ?? null)
+  const M = dr.M, p = M.pins ?? []; sm.set('pins', p.length ? { type: 'FeatureCollection', features: p.map(q => ({ type: 'Feature', properties: { i: 'p:' + q.t }, geometry: { type: 'Point', coordinates: [q.x, q.y] } })) } : null)
 }
 export function pin({ lng, lat }) {
   const d = dialog('<h2>Add a landmark</h2><label>Name<input id="v" maxlength="40" autofocus></label><div class="row"><button class="go1" id="k">Add</button><button data-x>Cancel</button></div>'), go = () => { const t = d.querySelector('#v').value.trim(); if (!t) return; (dr.M.pins ??= []).push({ t, x: +lng.toFixed(5), y: +lat.toFixed(5) }); d.close(); marks(); dr.soon() }
@@ -27,17 +27,6 @@ export function pins() {
   const M = dr.M, l = M.pins ?? [], d = dialog(`<h2>Landmarks</h2>${l.length ? l.map((q, i) => `<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><button data-go="${i}" style="flex:1;text-align:left">${esc(q.t)}</button><button data-del="${i}" aria-label="Remove ${esc(q.t)}">\u2715</button></div>`).join('') : '<p>None yet. Press and hold the map, or right-click it, and choose Add a Landmark Here.</p>'}<div class="row">${close}</div>`)
   d.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => { const q = l[+b.dataset.go]; d.close(); sm.map.easeTo({ center: [q.x, q.y], zoom: Math.max(9.5, sm.map.getZoom()), duration: 700 }) } })
   d.querySelectorAll('[data-del]').forEach(b => { b.onclick = () => { l.splice(+b.dataset.del, 1); marks(); dr.soon(); pins() } })
-}
-export function over() {
-  const M = dr.M; if (M.over) { delete M.over; marks(); dr.soon(); return }
-  const i = document.createElement('input'); i.type = 'file'; i.accept = '.geojson,.json'; i.onchange = async () => {
-    const f = i.files[0]; if (!f) return
-    try {
-      const j = JSON.parse(await f.text()), l = (j.features ?? [j]).filter(x => /Line|Polygon/.test(x.geometry?.type)); if (!l.length) throw Error('It has no lines or shapes in it.')
-      const cut = c => typeof c[0] === 'number' ? [+(+c[0]).toFixed(5), +(+c[1]).toFixed(5)] : c.map(cut), geo = { type: 'FeatureCollection', features: l.map(x => ({ type: 'Feature', properties: {}, geometry: { type: x.geometry.type, coordinates: cut(x.geometry.coordinates) } })) }, first = JSON.stringify(geo)
-      if (!/\[-?1?\d?\d(\.\d+)?,-?\d?\d(\.\d+)?\]/.test(first)) throw Error('Its points aren\u2019t in longitude and latitude.'); M.over = { name: f.name.replace(/\.[^.]*$/, '').slice(0, 40), geo }; marks(); if (first.length < 3e6) dr.soon(); say(`Showing ${M.over.name}`)
-    } catch (e) { dialog(`<h2>That file didn\u2019t open</h2><p>${esc(e instanceof SyntaxError ? 'It isn\u2019t a GeoJSON file.' : e.message)}</p><div class="row">${close}</div>`) }
-  }; i.click()
 }
 
 // ---- the dot map: people placed at random inside their precinct ----
