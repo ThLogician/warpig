@@ -1,5 +1,5 @@
 // A state's precincts and one map drawn on them: people, votes, borders and scores. No screen code in here.
-import { S, load, shapes, duo, MORE } from './model.js'
+import { S, STATES, load, shapes, duo, MORE } from './model.js'
 import { areas } from './pack.js'
 import { locator, shapeOf, boxOf, lineAt, around } from './shape.js'
 import { blocks } from './blocks.js'
@@ -9,7 +9,7 @@ export const rle = a => { const o = []; for (const x of a) o.length && o.at(-1) 
 const SETS = new Map()
 // Everything about a state that never changes while drawing
 export async function land(st) {
-  if (SETS.has(st)) return SETS.get(st)
+  if (SETS.has(st)) return SETS.get(st); const late1 = FRESH.includes(st) ? load(`data/new/${st}.json`).catch(() => null) : null
   const [u, t] = await Promise.all([load(`data/units/${st}.json`), shapes(st)]), n = u.n, find = locator(t)
   if (!u.told) { u.told = 1; const code = u.counties.map(() => 0); u.county.forEach((c, i) => { code[c] ||= +u.ids[i].slice(2, 5) }); u.counties = u.counties.map((c, i, l) => ({ '02063': 'Chugach', '02066': 'Copper River' })[c] ?? (code[i] >= 500 && l.indexOf(c) !== l.lastIndexOf(c) ? `${c} City` : c)) }   // Richmond the city, and Richmond the county
   const inBox = (x0, y0, x1, y1) => { const o = []; for (let i = 0; i < n; i++) { const x = u.xy[i * 2] / 1e4, y = u.xy[i * 2 + 1] / 1e4; if (x >= x0 && x <= x1 && y >= y0 && y <= y1) o.push(i) } return o }
@@ -20,7 +20,7 @@ export async function land(st) {
   const city = unrle(u.city), byCity = [[], ...u.cities.map(() => [])]; city.forEach((c, i) => byCity[c].push(i))
   let rims; const rim = i => { if (!rims) { rims = Array.from({ length: n }, () => []); const b = u.borders; for (let k = 0; k < b.length; k += 3) { rims[b[k]].push([b[k + 1], b[k + 2]]); if (b[k + 1] >= 0) rims[b[k + 1]].push([b[k], b[k + 2]]) } } return rims[i] }   // each neighbor, and how long the shared border is
   const L = { st, u, n, t, isle, city, byCity, rim, find: (x, y) => Math.max(-1, find(x, y)), inBox, near, edge, byCounty, total: u.pop[0].reduce((a, b) => a + b, 0), at: i => [u.xy[i * 2] / 1e4, u.xy[i * 2 + 1] / 1e4], index: new Map(u.ids.map((k, i) => [k, i])), shape: i => shapeOf(t, i), box: (i, b) => boxOf(t, i, b) }
-  if (FRESH.includes(st)) await fresh(L).catch(() => 0); if (S.set.hub) await newer(L).catch(() => 0); SETS.set(st, L); if (SETS.size > 3) SETS.delete(SETS.keys().next().value)
+  if (late1) fresh(L, await late1); if (S.set.hub) await newer(L).catch(() => 0); SETS.set(st, L); if (SETS.size > 3) SETS.delete(SETS.keys().next().value)
   return L
 }
 export const lineOf = (L, keep) => { const c = [], { right, left } = L.t; for (let a = 0; a < right.length; a++) if (keep(right[a], left[a])) c.push(lineAt(L.t, [a])); return { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: c } } }
@@ -143,10 +143,15 @@ export class Plan {   // seats: how many members each district elects, for the f
 export const lean = ([a, b, c, d]) => a + b && c + d ? (a / (a + b) + c / (c + d)) * 50 - 51.54 : null
 export const pviText = v => v === null || v === undefined ? '\u2013' : Math.abs(v) < .5 ? 'Even' : `${v > 0 ? 'D' : 'R'}+${Math.round(Math.abs(v))}`
 const parts = k => k.slice(4).split('+')
-// November 2026, for the states whose precincts can be lined up with the ones here. L.guess marks the precincts whose lines have changed since 2020, where the votes are an estimate
-export const FRESH = 'LA MD MS NM SC VT'.split(' ')
-async function fresh(L) { const r = await load(`data/new/${L.st}.json`); if (r.n !== L.n) return; L.u.votes = { ...L.u.votes, ...r.votes }; L.guess = Uint8Array.from(unrle(r.g)); L.thanks = r.credit }
-export const guessed = (L, i, k) => !!L.guess && /(^|\+|:)26_/.test(k) && !!L.guess[i < L.n ? i : L.bk?.of(i - L.n)]
+// November 2026, for every state. A precinct whose own count is out has it. The rest, marked in L.guess, are estimates that add up to the county's real result (how, and how close they come: data/LICENSE.md).
+// In Virginia and North Carolina every number is a real count. There L.moved marks the precincts whose lines have changed since 2020, where each new precinct's count is shared among the old ones it covers. L.est lists the races a state's file leaves out
+export const FRESH = Object.keys(STATES), newest = k => typeof k === 'string' && /(^|\+|:)26_/.test(k)
+function fresh(L, r) { if (r?.n !== L.n) return; L.u.votes = { ...L.u.votes, ...r.votes }; const g = Uint8Array.from(unrle(r.g)); if (r.real === undefined) { const t = Object.values(r.votes)[0][2]; let a = 0, b = 0; t.forEach((v, i) => { b += v; if (!g[i]) a += v }); r.real = a / (b || 1) } L.real = r.real; L.est = r.est ?? []; L.fit = r.fit ?? 0; L[r.fit === undefined ? 'guess' : 'moved'] = g }
+const own = (L, i) => i < L.n ? i : L.bk?.of(i - L.n), part = (L, k) => L.est?.includes(k) ? 0 : L.real
+export const guessed = (L, i, k) => newest(k) && (!!L.est?.includes(k) || !!L.guess?.[own(L, i)]), fitted = (L, i, k) => newest(k) && !!L.moved?.[own(L, i)], aside = (L, i, k) => guessed(L, i, k) ? ' (estimate)' : fitted(L, i, k) ? ' (fitted)' : ''
+// How much of it is counted, beside its name in a list, and after its name anywhere else
+export const howReal = (L, k) => !newest(k) || !(part(L, k) < .995) ? '' : k.startsWith('mix:') || part(L, k) >= .005 ? `${Math.round(part(L, k) * 100)}% real counts` : 'estimate'
+export const voteSaid = (L, k) => `${voteName(k)}${{ '': '', estimate: ' (estimate)' }[howReal(L, k)] ?? ' (part estimate)'}`
 export const late = k => typeof k === 'string' && (k.startsWith('mix:') ? parts(k) : [k]).some(x => +x.slice(0, 2) > 21)   // challenges keep to the votes they were solved with
 // Votes from 2022 on sit in files of their own, with their own terms (see hub.js). recent: is this one of them, or a blend with one in it?
 export const recent = k => typeof k === 'string' && (k.startsWith('mix:') ? parts(k) : [k]).some(x => /^(\d\d-)?2[2-5]_/.test(x))

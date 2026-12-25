@@ -22,7 +22,7 @@ const STOPS = {
     { at: '#left', t: 'Pick a district first', s: 'Choose one here, then paint. People, deviation and lean change as you go. The lock keeps a finished district safe.' },
     { at: '#bar .set', also: '#bar .lvlm', t: 'Paint level', s: 'County and City fill in a lot at once. Precinct is for detail, and Block splits a precinct.' },
     { at: '#bar .tb', t: 'Hand, brush and eraser', s: 'The arrow beside the brush has its sizes. Undo and redo are next to it.' },
-    { at: '#rail', t: 'Panels', s: 'Districts, Colors, Layers and Zoom, then settings, votes, exports and sharing. Click an icon again to hide its panel.' },
+    { at: '#rail', t: 'Panels', s: 'Districts, Colors, Layers, Custom Layers and Zoom, then settings, votes, exports and sharing. Custom Layers lays a map from Dave\u2019s over this one, to trace.' },
     { at: '.rounds.r1', t: 'The land', s: 'Relief, satellite, topographic or streets, each precinct\u2019s lean, and 3D.' },
     { at: '#info', t: 'Details', s: 'The district you\u2019re painting, or any precinct, county or city you point at. The gear chooses what it lists.' },
     { at: '#bar .vw', t: 'Measure it', s: 'Statistics, Analyze, Compare and Advanced, with the scores Dave\u2019s uses. Tap a score\u2019s name to see what it means.' },

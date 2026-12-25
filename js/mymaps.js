@@ -33,7 +33,7 @@ function pop(b, rows) {
 const chosen = () => list.filter(m => picked.has(m.id)), alike = () => { const l = chosen(); return l.length > 1 && l.length < 6 && l.every(m => m.st === l[0].st) }, again = () => { list = []; return library() }
 async function openMap(m) { D.close(); if (S.st !== m.st) await go(m.st); return startDraw({ map: m, kept: true }) }
 async function wipe(l) { for (const m of l) { await maps.del(m.id); bits.del('pic|' + m.id).catch(() => 0); picked.delete(m.id); if (pics.has(m.id)) { URL.revokeObjectURL(pics.get(m.id)); pics.delete(m.id) } if (S.drew?.id === m.id) { S.drew = null; keep() } } (await import('./atlas.js')).forget(l[0]?.id) }
-const fileOf = l => save(l.length === 1 ? `${l[0].name}.json` : `WarPig maps ${new Date().toLocaleDateString('en-CA')}.json`, JSON.stringify({ app: 'warpig', version: 1, saved: new Date().toISOString(), maps: l }), 'application/json')
+const fileOf = async l => save(l.length === 1 ? `${l[0].name}.json` : `WarPig maps ${new Date().toLocaleDateString('en-CA')}.json`, JSON.stringify({ app: 'warpig', version: 1, saved: new Date().toISOString(), maps: l, ...(l.some(m => m.tops?.length) ? { layers: await (await import('./layerfile.js')).shelf.pack(l) } : {}) }), 'application/json')
 const ACT = {
   new: () => { D.close(); startDraw({ ask: true }) }, open: () => { D.close(); $('file').click() }, tpl: () => { D.close(); templates() }, bk: () => { D.close(); prefs('backup') }, none: () => { picked.clear(); body() },
   cmp: async () => {   // open the newest of them, with the rest beside it

@@ -35,7 +35,7 @@ const weigh = (L, j) => (L.heavy ??= {})[j] ??= Float64Array.from(L.u.land[j], (
 // need: lists with one number for each precinct, which add up to any larger place. value: what the sums say, or null. tone: its color. text: in words
 export function way(L, how, o) {
   const people = L.u[o.base ?? 'vap'] ?? L.u.vap
-  if (how === 'lean') return { need: votesOf(L, o.vote, o.shift), value: s => s[0] + s[1] > 0 ? gap(s[0], s[1], s[2]) : null, tone: leanTone, none: NOBODY, text: v => lead(v), key: () => leanKey(o.vote) }
+  if (how === 'lean') return { need: votesOf(L, o.vote, o.shift), value: s => s[0] + s[1] > 0 ? gap(s[0], s[1], s[2]) : null, tone: leanTone, none: NOBODY, text: v => lead(v), key: () => leanKey(o.vote, L) }
   if (how === 'group') return { need: people, value: v => share(v, o.group), tone: v => warm(v / .8), text: v => `${pct(v * 100)} ${o.group === 'minority' ? 'minority' : groupName(o.group)}`, key: () => scale(groupName(o.group), `share of ${WHO[o.base ?? 'vap']}`, x => warm(x), ['0%', '20%', '40%', '60%', '80%']) }
   if (how === 'all') return { need: people, value: v => v[0] ? v : null, tone: blend, none: NOBODY, text: says, key: swatches }
   if (how === 'swing') { const a = votesOf(L, o.from, 0), b = votesOf(L, o.vote, 0); return { need: [a[0], a[1], b[0], b[1]], value: swung, tone: v => leanTone(v * 2), none: NOBODY, text: v => `Swung ${lead(v)}`, key: () => scale('Swing', `${voteName(o.from)} to ${voteName(o.vote)}`, x => leanTone(x * 160 - 80), ['R +40', 'R +20', 'None', 'D +20', 'D +40']) } }
