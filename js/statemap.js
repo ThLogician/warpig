@@ -243,7 +243,7 @@ export function goHome(ms = 500) { if (!home || !$('map').clientWidth) return; m
 export const north = () => { up = !up; $('mNorth').setAttribute('aria-pressed', up); goHome(400) }
 export const is3d = () => three, homeZoom = () => home?.zoom ?? 6
 export function solid(v, all) {   // close up, the land tilts where he is. From farther out, the whole state does
-  const near = !all && home && map.getZoom() > home.zoom + .5; three = v; raise(); credit(streets() && !!laid); $('m3d').setAttribute('aria-pressed', v); $('tilt').hidden = !v; map.setTerrain(v ? { source: 'dem', exaggeration: S.set.height } : null); map.setPixelRatio(ratio()); if (!near) return goHome(900); map.easeTo({ pitch: v ? 58 : 0, duration: 700 }); setTimeout(sliders, 750)
+  const near = !all && home && map.getZoom() > home.zoom + .5; three = v; raise(); shade(); credit(streets() && !!laid); $('m3d').setAttribute('aria-pressed', v); $('tilt').hidden = !v; map.setTerrain(v ? { source: 'dem', exaggeration: S.set.height } : null); map.setPixelRatio(ratio()); if (!near) return goHome(900); map.easeTo({ pitch: v ? 58 : 0, duration: 700 }); setTimeout(sliders, 750)
 }
 function sliders() { $('tiltV').value = map.getPitch(); $('turnV').value = map.getBearing() }
 $('tiltV').oninput = e => map.jumpTo({ pitch: +e.target.value }); $('turnV').oninput = e => map.jumpTo({ bearing: +e.target.value })
@@ -323,11 +323,13 @@ function tally() {
 // Precinct and block lines show when he asks for them, or when there are numbers to hold
 const wanted = { fine: false, mesh: false }; export const edge = (l, v) => { wanted[l] = !!v; rule() }
 function rule() { see('fine', wanted.fine || shows('P')); see('mesh', wanted.mesh || shows('B')) }
+// The mountains show when he turns them on, and wherever they're the point: the topographic map, 3D, and the challenge about the Blue Ridge
+const shade = () => see('hills', (S.set.relief || S.set.topo || three || S.draw?.ch === 'od.ridge') && !above())
 let tiles = ''
 export function look() {
   if (!map) return; const s = S.set, T = s.topo, G = streets(), A = above(), [lo, hi] = LAND[now]; photos(A); tribal(!!s.tribal); if (G && laid !== (dark() ? 'night' : 'day')) lay()
   const on = G && !!laid; for (const l of ours()) see(l, on && (l !== 'st-county' || s.towns && !shows('C')) && !(shows('T') && /^st-(city|town|village)$/.test(l))); map.setPaintProperty('hills', 'hillshade-exaggeration', (on ? .5 : .85) * soft('relief')); document.body.classList.toggle('streets', on); raise(); thin(); tally(); rule(); credit(on)
-  see('hills', (s.relief || T) && !A); see('tint', T); for (const l of ['water', 'wet', 'streams']) see(l, !on && !A && (s.water || T)); for (const l of ['water', 'wet']) map.setPaintProperty(l, 'fill-opacity', .9 * soft('water')); for (const l of ['water', 'wet']) map.setPaintProperty(l, 'fill-color', T ? '#2f6f9f' : LOOK().water); map.setPaintProperty('streams', 'line-color', T ? '#2f6f9f' : LOOK().stream); const z = home?.zoom ?? 6; map.setPaintProperty('streams', 'line-opacity', T ? .9 * soft('water') : ['interpolate', ['linear'], ['zoom'], z + .35, 0, z + 1.1, .75 * soft('water')]); see('towns', s.towns && !on && !shows('T')); see('cnames', s.towns && !on && !shows('C'))
+  shade(); see('tint', T); for (const l of ['water', 'wet', 'streams']) see(l, !on && !A && (s.water || T)); for (const l of ['water', 'wet']) map.setPaintProperty(l, 'fill-opacity', .9 * soft('water')); for (const l of ['water', 'wet']) map.setPaintProperty(l, 'fill-color', T ? '#2f6f9f' : LOOK().water); map.setPaintProperty('streams', 'line-color', T ? '#2f6f9f' : LOOK().stream); const z = home?.zoom ?? 6; map.setPaintProperty('streams', 'line-opacity', T ? .9 * soft('water') : ['interpolate', ['linear'], ['zoom'], z + .35, 0, z + 1.1, .75 * soft('water')]); see('towns', s.towns && !on && !shows('T')); see('cnames', s.towns && !on && !shows('C'))
   if (T) map.setPaintProperty('tint', 'color-relief-color', ['interpolate', ['linear'], ['elevation'], ...RAMP.flatMap(([t, c]) => [(lo + (hi - lo) * t) / 3.28084, c])])
   const c = T || s.contours, r = s.ridges, t = `topo://{z}-{x}-{y}/${c ? 1 : 0}${r ? 1 : 0}${hi - lo < 1000 ? 10 : hi - lo < 2500 ? 5 : 1}`; see('topo', c || r); map.setPaintProperty('topo', 'raster-opacity', soft('lines')); if ((c || r) && t !== tiles) { tiles = t; map.getSource('topo').setTiles([t]) }
   full.area = full.seats = pale ? .12 : T ? controls.drawing ? .3 : 0 : s.strength / (on || A ? vivid ? 150 : 225 : 100); for (const l of ['units', 'pieces', 'blocks']) map.setPaintProperty(l, 'fill-opacity', full.area); for (const l of ['lines', 'dist']) map.setPaintProperty(l, 'line-width', slim && l === 'lines' ? ['interpolate', ['linear'], ['zoom'], 5, T ? 1 : .6, 10, T ? 2.4 : 1.7] : ['interpolate', ['linear'], ['zoom'], 6, T ? 2.6 : 1.8, 10, T ? 4.4 : 3.6, 15, T ? 6 : 5])
@@ -360,9 +362,9 @@ async function here(p) {
   const me = ++last, z = Math.max(5, Math.min(now === 'VA' ? 10 : 11, Math.floor(map.getZoom()))), { lng, lat } = map.unproject([p.x, p.y]), n = 2 ** z, x = (lng + 180) / 360 * n, y = (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n
   await new Promise(r => setTimeout(r, 60)); if (me !== last) return; const h = await ask({ url: where(`${z}-${Math.floor(x)}-${Math.floor(y)}`), at: [Math.floor(x % 1 * 512), Math.floor(y % 1 * 512)] }).catch(() => null); if (me === last && h >= 5700 && now === 'VA') dispatchEvent(new Event('peak')); if (me === last) $('alt').textContent = h === null ? '' : `${Math.max(0, Math.round(h)).toLocaleString('en-US')} ft here \u00B7 `
 }
-export const topo = () => backdrop(S.set.topo ? 'relief' : 'topo')
+export const topo = () => backdrop(S.set.topo ? 'plain' : 'topo')
 export const backdrop = k => { S.set.topo = k === 'topo' ? 1 : 0; S.set.streets = k === 'streets' ? 1 : 0; S.set.sat = k === 'sat' ? 1 : 0; keep(); look() }
-export const BACKS = [['relief', 'Relief'], ['streets', 'Streets'], ['topo', 'Topographic'], ['sat', 'Satellite']]
+export const BACKS = [['plain', 'Plain'], ['streets', 'Streets'], ['topo', 'Topographic'], ['sat', 'Satellite']]
 const OSM = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">\u00A9 OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
 let votesFrom = ''; export const thank = t => { if (votesFrom !== t) { votesFrom = t; if (map) credit(streets() && !!laid) } }   // whose votes are on screen, when their owner asks to be named
 let aws = false; navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'spare' && !aws) { aws = true; if (map) credit(streets() && !!laid) } })
@@ -389,7 +391,7 @@ export function stopFlight() { if (flight) { flight = 0; glide(); map.stop(); $(
 export const flying = () => flight > 0
 export async function fly(say) {
   dispatchEvent(new Event('flown'))
-  const me = flight = Date.now(), was = three; glide(); if (!three) { three = true; $('m3d').setAttribute('aria-pressed', true); $('tilt').hidden = false; map.setTerrain({ source: 'dem', exaggeration: S.set.height }); raise() }
+  const me = flight = Date.now(), was = three; glide(); if (!three) { three = true; $('m3d').setAttribute('aria-pressed', true); $('tilt').hidden = false; map.setTerrain({ source: 'dem', exaggeration: S.set.height }); raise(); shade() }
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches
   for (const [name, y, x, z, bearing] of STOPS) { if (flight !== me) return; say(name, true); const o = { center: [x, y], zoom: z, bearing, pitch: 66 }; calm ? map.jumpTo(o) : map.easeTo({ ...o, duration: 7000, easing: t => t * t * (3 - 2 * t) }); await new Promise(r => setTimeout(r, calm ? 3500 : 7600)) }
   if (flight === me) { flight = 0; glide(); was ? goHome(3000) : solid(false, true); say('') ; $('says').style.opacity = 0 }

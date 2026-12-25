@@ -23,7 +23,7 @@ const STOPS = {
     { at: '#bar .set', also: '#bar .lvlm', t: 'Paint level', s: 'County and City fill in a lot at once. Precinct is for detail, and Block splits a precinct.' },
     { at: '#bar .tb', t: 'Hand, brush and eraser', s: 'The arrow beside the brush has its sizes. Undo and redo are next to it.' },
     { at: '#rail', t: 'Panels', s: 'Districts, Colors, Layers, Custom Layers and Zoom, then settings, votes, exports and sharing. Custom Layers lays a map from Dave\u2019s over this one, to trace.' },
-    { at: '.rounds.r1', t: 'The land', s: 'Relief, satellite, topographic or streets, each precinct\u2019s lean, and 3D.' },
+    { at: '.rounds.r1', t: 'The land', s: 'Streets, topographic, satellite or mountains, each precinct\u2019s lean, and 3D.' },
     { at: '#info', t: 'Details', s: 'The district you\u2019re painting, or any precinct, county or city you point at. The gear chooses what it lists.' },
     { at: '#bar .vw', t: 'Measure it', s: 'Statistics, Analyze, Compare and Advanced, with the scores Dave\u2019s uses. Tap a score\u2019s name to see what it means.' },
     { at: '#bar [data-m=actions]', also: '#bar .more', t: 'Map Actions', s: 'Rename, copy, share, export for Dave\u2019s, or go back to an earlier version.' },
