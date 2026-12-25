@@ -12,6 +12,10 @@ const KEYS = [
 export function keys() { dialog(`<h2>Shortcuts</h2>${S.set.keys ? '' : '<p class="warn">Single-key shortcuts are off. Settings, Controls turns them back on.</p>'}<div class="keys">${KEYS.map(([t, l]) => `<section><h3>${t}</h3>${l.map(([k, w]) => `<div><span>${K(k)}</span><span>${w}</span></div>`).join('')}</section>`).join('')}</div><p class="dim">On a Mac, use Command in place of Ctrl. Hold Shift with G or V to step back.</p><div class="row"><button data-x>Close</button></div>`) }
 // Newest first. go: what "Show Me" opens
 export const NEWS = [
+  ['1.9.1', 'December 25, 2026', [
+    ['Maps start flat', 'The mountains are off until you turn them on. With a state open, press the button with the peaks. They\u2019re in Settings too, under Map and Terrain. Topographic and 3D always show them.', 'map'],
+    ['One setting for mountains', 'There were two called Relief. The background is called Plain now, and the switch is called Mountains.'],
+  ]],
   ['1.9.0', 'December 25, 2026', [
     ['Custom Layers', 'Lay another map over the one you\u2019re drawing, see-through, and trace its lines. Open a District Shapes file from Dave\u2019s, a shapefile or KML, or choose one of your own maps or a real one. Lines, fill, labels and landmarks each have a switch.', 'tops'],
     ['November 2026 votes in every state', 'They\u2019re at the top of the list of votes for any drawing. Virginia and North Carolina have their real counts everywhere, and 26 more states have them for many precincts. The rest are estimates that add up to the real results, and they\u2019re marked.', 'votes'],

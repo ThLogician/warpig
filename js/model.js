@@ -10,16 +10,18 @@ export const dayOf = y => { const d = new Date(y, 10, 1); d.setDate(1 + (8 - d.g
 export const dateIn = d => { const p = n => String(n).padStart(2, '0'), m = p(d.getMonth() + 1), a = p(d.getDate()), y = d.getFullYear(); return { 0: `${m}/${a}/${y}`, 1: `${a}/${m}/${y}`, 2: `${y}/${m}/${a}` }[S.set.date] }
 
 // ---- choices, remembered in this browser ----
-export const VERSION = '1.9.0', RELEASED = 'December 25, 2026'
+export const VERSION = '1.9.1', RELEASED = 'December 25, 2026'
 const KEY = 'warpig', saved = (() => { try { return JSON.parse(localStorage[KEY] || '{}') } catch { return {} } })()
 export const S = {
   k: 'H', year: LAST, want: LAST, st: null, src: 'past', cmp: null, edit: null, pick: 'D', draw: null, mine: null, tones: {},
   margins: { safe: 15, likely: 5, lean: 1 }, dates: [], ...saved,
-  set: { national: 'totals', seats: 'state', flips: 0, pie: 'margins', ballot: 0, ev: 'state', heldMap: 0, heldPie: 1, cycle: 1, specials: 1, date: 0, relief: 1, topo: 0, streets: 0, sat: 0, tribal: 0, soft: {}, contours: 0, ridges: 0, water: 1, towns: 1, strength: 78, height: 3, neighbors: 0, houses: 1, popC: 0, popT: 0, popP: 0, popB: 0, popWas: 'popC,popT,popP,popB', hub: 0, quality: 'auto', move: 'two', swipe: 'move', asked: 0, met: 0, look: '', theme: 'dark', text: 'normal', open: 'us', two: 'each', keys: 1, det: 'off,shape,pvi,votes,vap,land,all|', panes: 'district', order: 'k', maps: 'updated,1', tpl: '', ...saved.set },
+  set: { national: 'totals', seats: 'state', flips: 0, pie: 'margins', ballot: 0, ev: 'state', heldMap: 0, heldPie: 1, cycle: 1, specials: 1, date: 0, relief: 0, flat: 1, topo: 0, streets: 0, sat: 0, tribal: 0, soft: {}, contours: 0, ridges: 0, water: 1, towns: 1, strength: 78, height: 3, neighbors: 0, houses: 1, popC: 0, popT: 0, popP: 0, popB: 0, popWas: 'popC,popT,popP,popB', hub: 0, quality: 'auto', move: 'two', swipe: 'move', asked: 0, met: 0, look: '', theme: 'dark', text: 'normal', open: 'us', two: 'each', keys: 1, det: 'off,shape,pvi,votes,vap,land,all|', panes: 'district', order: 'k', maps: 'updated,1', tpl: '', ...saved.set },
 }
 S.dates ??= []; S.tones ??= {}; S.drew ??= null; S.chart = null; S.cmpc = null; S.old = saved.edits && Object.keys(saved.edits).length ? { y: saved.year, e: saved.edits } : null; delete S.edits; delete S.undo
  S.seen ??= saved.set ? '1.4.0' : VERSION
-export const FIRST_SET = { national: 'totals', seats: 'state', flips: 0, pie: 'margins', ballot: 0, ev: 'state', heldMap: 0, heldPie: 1, cycle: 1, specials: 1, date: 0, relief: 1, topo: 0, streets: 0, sat: 0, tribal: 0, soft: {}, contours: 0, ridges: 0, water: 1, towns: 1, strength: 78, height: 3, neighbors: 0, houses: 1, popC: 0, popT: 0, popP: 0, popB: 0, quality: 'auto', move: 'two', swipe: 'move', theme: 'dark', text: 'normal', open: 'us', two: 'each', keys: 1, det: 'off,shape,pvi,votes,vap,land,all|', panes: 'district', order: 'k' }
+// Maps start flat since 1.9.1. Settings saved before then have the mountains on only because that was how they came, so they're turned off once
+if (saved.set && !saved.set.flat) S.set.relief = 0
+export const FIRST_SET = { national: 'totals', seats: 'state', flips: 0, pie: 'margins', ballot: 0, ev: 'state', heldMap: 0, heldPie: 1, cycle: 1, specials: 1, date: 0, relief: 0, topo: 0, streets: 0, sat: 0, tribal: 0, soft: {}, contours: 0, ridges: 0, water: 1, towns: 1, strength: 78, height: 3, neighbors: 0, houses: 1, popC: 0, popT: 0, popP: 0, popB: 0, quality: 'auto', move: 'two', swipe: 'move', theme: 'dark', text: 'normal', open: 'us', two: 'each', keys: 1, det: 'off,shape,pvi,votes,vap,land,all|', panes: 'district', order: 'k' }
 // Whoever was on the newest election stays on the newest one
 S.want = saved.want ?? S.year; if (S.want >= (saved.last ?? 2024)) { S.want = LAST; if (S.k === 'H') S.year = LAST }
 S.st = null; S.edit = null; S.draw = null; S.cmp = null
