@@ -19,7 +19,8 @@ American elections since 1788 on real terrain, and district drawing for all 50 s
 - **Check the rules.** What each of the 50 states asks of its districts, for Congress and both chambers, with links to the law. See how today's map does, or keep the checker open while you draw. It's a guide, not legal advice.
 - **Count.** Turn on population numbers for counties, cities, precincts and census blocks, one by one or all together.
 - **Measure.** People, votes, compactness, split counties, PVI, highest and lowest points, and the five ratings Dave's Redistricting publishes, worked out with its formulas.
-- **Play.** Twelve challenges for every state and 24 more in four packs, with medals, records, achievements, a new challenge every day, and map styles to unlock. A computer found a winning map for every goal first, so none is impossible.
+- **Play.** A campaign across the country, starting in Virginia. Every state is a puzzle with twelve pieces, one for each challenge. Four pieces win its electoral votes and open the states next door, and 270 wins the election. There are 84 more challenges in fourteen packs, each with its own ribbon, plus medals, records, more than a hundred achievements and a new challenge every day. A computer won every one of them first, so none is impossible.
+- **Dress it up.** Sixteen looks to earn, painted live over the map: watercolor, stained glass, marble and gold, a subway map and more.
 - **And more.** Virginia's maps since 1789, a simulated election night, and what-if voting systems.
 
 Two fingers move the map and one finger paints. The hand and brush buttons work too, and can be the only way if you prefer. Press `?` for the keyboard shortcuts.
@@ -68,4 +69,5 @@ WarPig isn't affiliated with any of these projects.
 | Spare terrain, used only if Mapterhorn is down | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/), by Tilezen, from the US Geological Survey for the United States | [See link](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) |
 | Map engine | [MapLibre GL JS](https://maplibre.org) | BSD-3 |
 | Projection and shapes (`lib/geo.js`) | d3-geo and topojson-client | ISC |
-| Type | Cabin, Roboto on the street map, and a trimmed Bree Serif renamed WarPig Head | SIL Open Font License |
+| Pictures on the medals (`js/art.json`) | [Game-icons.net](https://game-icons.net), by Lorc, Delapouite, Skoll, Sbed and Caro Asercion | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). See `lib/game-icons-LICENSE.txt` |
+| Type | Cabin, Roboto on the street map, a trimmed Bree Serif renamed WarPig Head, and ten more for the map looks | SIL Open Font License. See `fonts/LICENSE.txt` |

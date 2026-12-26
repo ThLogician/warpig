@@ -1,0 +1,44 @@
+The pictures on WarPig's medals (js/art.json) come from Game-icons.net, https://game-icons.net,
+under the Creative Commons Attribution 3.0 license: https://creativecommons.org/licenses/by/3.0/
+
+Changes: only the outlines are used, rounded to whole numbers. WarPig raises them into relief when it
+strikes a medal. The dogwood and the heart are WarPig's own.
+
+Icons made by Lorc, https://lorcblog.blogspot.com:
+  anvil-impact, big-wave, butterfly, campfire, capitol, cat,
+  coffee-mug, compass, crab, crown-coin, crystal-ball, cubes,
+  cut-diamond, diamond-hard, domino-mask, dragon-spiral, eagle-emblem, egg-clutch,
+  envelope, firework-rocket, flying-flag, fountain-pen, frankenstein-creature, frog,
+  galleon, gecko, guitar, hourglass, jigsaw-piece, juggler,
+  laurel-crown, laurels, linked-rings, maple-leaf, mining, mirror-mirror,
+  mountaintop, owl, padlock, pie-slice, pine-tree, pumpkin-lantern,
+  quill, quill-ink, recycle, ringing-bell, roast-chicken, salamander,
+  scales, scroll-unfurled, snowflake-2, spears, sprint, sun,
+  sunrise, swan, tied-scroll, top-hat, treasure-map, uncertainty,
+  walking-boot, wolf-howl
+
+Icons made by Delapouite, https://delapouite.com:
+  abacus, alarm-clock, anticlockwise-rotation, banging-gavel, barn, bison,
+  blindfold, body-balance, boomerang, bow-tie, brick-wall, broom,
+  cable-stayed-bridge, calendar, car-wheel, checkered-flag, checklist, cherry,
+  commercial-airplane, congress, corn, cube, dart, dice-six-faces-five,
+  donut, elephant, falling-rocks, family-tree, female, flamingo,
+  flashlight, gemini, golf-flag, golf-tee, graduate-cap, greek-temple,
+  hanger, horizon-road, imperial-crown, jester-hat, knot, lighthouse,
+  magic-hat, matryoshka-dolls, meeple-group, megaphone, mountain-road, mute,
+  paddle-steamer, paint-brush, paint-roller, palette, palm-tree, pencil-ruler,
+  photo-camera, podium-winner, position-marker, public-speaker, ribbon-medal, rooster,
+  round-star, running-shoe, sailboat, scroll-quill, shaking-hands, star-flag,
+  star-medal, steam-locomotive, suitcase, summits, swiss-army-knife, team-upgrade,
+  theater-curtains, tortoise, tree-swing, two-coins, usa-flag, village,
+  vote, weight-scale, wooden-chair
+
+Icons made by Skoll:
+  bat, breaking-chain, bullseye, divided-square, donkey, pig,
+  stopwatch
+
+Icons made by Sbed, https://opengameart.org/content/95-game-icons:
+  hand
+
+Icons made by Caro Asercion:
+  mountain-climbing

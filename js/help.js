@@ -12,6 +12,14 @@ const KEYS = [
 export function keys() { dialog(`<h2>Shortcuts</h2>${S.set.keys ? '' : '<p class="warn">Single-key shortcuts are off. Settings, Controls turns them back on.</p>'}<div class="keys">${KEYS.map(([t, l]) => `<section><h3>${t}</h3>${l.map(([k, w]) => `<div><span>${K(k)}</span><span>${w}</span></div>`).join('')}</section>`).join('')}</div><p class="dim">On a Mac, use Command in place of Ctrl. Hold Shift with G or V to step back.</p><div class="row"><button data-x>Close</button></div>`) }
 // Newest first. go: what "Show Me" opens
 export const NEWS = [
+  ['2.0.0', 'December 26, 2026', [
+    ['The campaign', 'Challenges open on a map of the country now, starting in Virginia. Every state is a puzzle with twelve pieces, one for each challenge. Any four pieces win its electoral votes and open the states next door, and 270 votes win the election. When all twelve pieces are bronze or better, the whole state turns bronze, and it keeps going from there.', 'campaign'],
+    ['Ten new packs, with ribbons', 'Sixty challenges with a catch: the map upside down, whole counties only, the lights out, and seven more. Finish a pack and its ribbon is yours.', 'packs'],
+    ['Sixteen map looks', 'Watercolor, stained glass, marble and gold, a subway map and more, painted right over the map. The four old ones have been done over, and the whole country wears them too.', 'looks'],
+    ['New medals and achievements', 'Medals are struck in metal, each with its own picture, and there are more than a hundred achievements to find.', 'awards'],
+    ['Blocks work in challenges', 'You can paint by census block in a challenge too, unless its own rules say otherwise. Each one shows what you can paint with before you start.'],
+    ['What you\u2019ve earned stays yours', 'Everything you\u2019ve already played is still open. Your medals, records and looks came along too.'],
+  ]],
   ['1.9.1', 'December 25, 2026', [
     ['Maps start flat', 'The mountains are off until you turn them on. With a state open, press the button with the peaks. They\u2019re in Settings too, under Map and Terrain. Topographic and 3D always show them.', 'map'],
     ['One setting for mountains', 'There were two called Relief. The background is called Plain now, and the switch is called Mountains.'],

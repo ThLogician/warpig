@@ -47,7 +47,7 @@ let quiet
 export function say(t, stay) { const s = $('says'); s.textContent = t; s.style.opacity = 1; clearTimeout(quiet); if (!stay) quiet = setTimeout(() => { s.style.opacity = 0 }, 2600) }
 // Good news, one at a time. Words someone wrote for him wait for a tap, so he can't miss them.
 const news = []; let telling = false
-export function cheer(c) { news.push(c); if (!telling) tell() }
+export function cheer(c) { const i = c.first ? news.findIndex(x => !x.first) : -1; i < 0 ? news.push(c) : news.splice(i, 0, c); if (!telling) tell() }   // first: ahead of anything smaller still waiting its turn
 function tell() {
   const e = $('cheer'), c = news[0]; if (!c) { telling = false; e.hidden = true; return } telling = true
   if (c.long) { e.hidden = true; if ($('dlg').open) return setTimeout(tell, 500); news.shift(); const d = dialog(`<div class="win m3">${c.icon}<div><p class="dim">${esc(c.small)}</p><h2>${esc(c.title)}</h2></div></div>${c.text ? `<p class="letter">${esc(c.text)}</p>` : ''}<div class="row"><button class="go1" data-x>Close</button></div>`); return d.addEventListener('close', () => setTimeout(tell, 300), { once: true }) }

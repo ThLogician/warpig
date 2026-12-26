@@ -10,7 +10,7 @@ export const dayOf = y => { const d = new Date(y, 10, 1); d.setDate(1 + (8 - d.g
 export const dateIn = d => { const p = n => String(n).padStart(2, '0'), m = p(d.getMonth() + 1), a = p(d.getDate()), y = d.getFullYear(); return { 0: `${m}/${a}/${y}`, 1: `${a}/${m}/${y}`, 2: `${y}/${m}/${a}` }[S.set.date] }
 
 // ---- choices, remembered in this browser ----
-export const VERSION = '1.9.1', RELEASED = 'December 25, 2026'
+export const VERSION = '2.0.0', RELEASED = 'December 26, 2026'
 const KEY = 'warpig', saved = (() => { try { return JSON.parse(localStorage[KEY] || '{}') } catch { return {} } })()
 export const S = {
   k: 'H', year: LAST, want: LAST, st: null, src: 'past', cmp: null, edit: null, pick: 'D', draw: null, mine: null, tones: {},
@@ -31,27 +31,46 @@ export const cmpWas = () => { try { return sessionStorage.warpigCmp || null } ca
 export const keep = () => { try { sessionStorage.warpigCmp = S.cmp && (S.cmp[0] === '#' || S.src === 'mine') ? S.cmp : ''; localStorage[KEY] = said() } catch { /* private window */ } }
 // WarPig open in another tab: its choices arrive here too, so neither tab puts an old copy back over the other's
 addEventListener('storage', e => {
-  if (e.key === PKEY && e.newValue) { try { joinPlay(JSON.parse(e.newValue), true); dispatchEvent(new Event('played')) } catch { /* not ours */ } }
+  if (e.key === PKEY && e.newValue) { try { const o = JSON.parse(e.newValue); joinPlay(o, o.v === 2); dispatchEvent(new Event('played')) } catch { /* not ours */ } }   // a tab still on an older WarPig leaves things out, so put them back
   if (e.key !== KEY || !e.newValue) return; let o; try { o = JSON.parse(e.newValue) } catch { return }
   const was = JSON.stringify([S.set, S.margins, S.tones]); if (o.set) Object.assign(S.set, o.set); if (o.margins) S.margins = o.margins; if (Array.isArray(o.dates)) S.dates = o.dates; if (o.tones) S.tones = o.tones; S.drew = o.drew ?? S.drew; S.seen = o.seen ?? S.seen; S.nagged = o.nagged ?? S.nagged
   if (JSON.stringify([S.set, S.margins, S.tones]) !== was) dispatchEvent(new Event('settled'))
 })
 
 // ---- what he has earned in the challenges, remembered here too ----
-// c: best medal, times and strokes for each challenge. now: the attempt in progress. b: achievements. life: running totals
-const PKEY = 'warpigPlay', FRESH = () => ({ v: 1, c: {}, now: {}, b: {}, life: {}, days: [], daily: {}, secret: [] })
-export const play = (() => { try { return { ...FRESH(), ...JSON.parse(localStorage[PKEY] || '{}') } } catch { return FRESH() } })()
-try { const old = JSON.parse(localStorage.warpigStars || 'null'); if (old) { ['warm', 'shape', 'split', 'mirror', 'close', 'blue', 'red', 'quiet', 'speed', 'marathon', 'experts'].forEach((k, i) => { if (old[i] > 0) play.c['VA.' + k] ??= { m: Math.min(3, old[i]), t: {}, s: {}, d: {} } }); localStorage[PKEY] = JSON.stringify(play); localStorage.removeItem('warpigStars') } } catch { /* nothing from before */ }
-export const keepPlay = () => { try { localStorage[PKEY] = JSON.stringify(play) } catch { /* private window */ } }
+// c: best medal (m), and for each medal its best time (t), strokes (s) and first day (d), with f for how it was done. now: the attempt in progress. b: achievements. life: running totals
+// open: states he used a free pass on. won: when he won each state. had: looks earned when there were other ways to. log: his latest medals, as [minute, challenge, medal]. see: what the campaign has already shown him
 export const today = (d = new Date()) => d.toLocaleDateString('en-CA')
+const PKEY = 'warpigPlay', FRESH = () => ({ v: 2, c: {}, now: {}, b: {}, life: {}, days: [], daily: {}, secret: [], open: [], won: {}, had: [], log: [], see: {} })
+const PACKS = 'od|dt|th|hr|ud|cl|pm|nn|dw|gi|sg|sb|lo|lc', KEYS = new RegExp(`^([A-Z]{2}|${PACKS})\\.[a-z]{2,12}$`), FEATS = /^[a-zA-Z]{0,20}$/
+// Whatever was saved, made whole: a damaged piece is dropped, and the rest still opens
+const fit = o => {
+  const f = FRESH(); if (!o || typeof o !== 'object') return f; for (const k in f) if (o[k] !== null && typeof o[k] === typeof f[k] && Array.isArray(o[k]) === Array.isArray(f[k])) f[k] = o[k]
+  for (const [k, c] of Object.entries(f.c)) if (!Number.isInteger(c?.m)) delete f.c[k]; else for (const i of 'tsd') if (!c[i] || typeof c[i] !== 'object') c[i] = {}; return f
+}
+export const play = (() => { try { return fit(JSON.parse(localStorage[PKEY] || '{}')) } catch { return FRESH() } })()
+try { const old = JSON.parse(localStorage.warpigStars || 'null'); if (old) { ['warm', 'shape', 'split', 'mirror', 'close', 'blue', 'red', 'quiet', 'speed', 'marathon', 'experts'].forEach((k, i) => { if (old[i] > 0) play.c['VA.' + k] ??= { m: Math.min(3, old[i]), t: {}, s: {}, d: {} } }); localStorage[PKEY] = JSON.stringify(play); localStorage.removeItem('warpigStars') } } catch { /* nothing from before */ }
+// Before 2.0 four looks came with medals, not votes, and nothing kept the time a state was won. What he had then stays his. Three achievements have changed names or grown since
+const renamed = b => { const { whole: w, twelve, ...r } = b ?? {}; if (w) r.whole1 = w; if (r.nose?.l === 1) r.nose = { ...r.nose, l: 2 }; return r }
+function older(p) {
+  const n = Object.values(p.c).filter(c => c.m > 0).length, st = new Map(); for (const [k, c] of Object.entries(p.c)) if (c.m && /^[A-Z]{2}\./.test(k)) { const s = k.slice(0, 2); if (!st.has(s)) st.set(s, []); st.get(s).push(Object.values(c.d ?? {}).sort()[0] ?? today()) }
+  for (const [id, ok] of [['blue', n >= 5], ['atlas', st.size >= 5], ['night', Object.values(p.c).filter(c => c.m >= 3).length >= 10], ['va', st.get('VA')?.length === 12]]) if (ok && !p.had.includes(id)) p.had.push(id)
+  for (const [s, l] of st) if (l.length >= 4) p.won[s] ??= Math.round(new Date(l.sort()[3] + 'T12:00') / 6e4); p.v = 2
+}
+if (play.v < 2) { play.b = renamed(play.b); older(play) }
+export const keepPlay = () => { try { localStorage[PKEY] = JSON.stringify(play) } catch { /* private window */ } }
 export const mapId = (kind, key) => `${kind}-${key.replace('.', '_')}`
 export function joinPlay(o, quiet) {   // from a backup: the better of the two, one challenge at a time
-  if (!o || typeof o !== 'object') return; const key = k => /^([A-Z]{2}|od|dt|th|hr)\.[a-z]{2,10}$/.test(k), day = d => /^\d{4}-\d\d-\d\d$/.test(d), each = x => Object.entries(x && typeof x === 'object' ? x : {}), nums = (a, b, f) => { const r = { ...a }; for (const [k, v] of each(b)) if (/^[1-4]$/.test(k) && Number.isFinite(v) && v >= 0) r[k] = k in r ? f(r[k], v) : v; return r }
-  for (const [k, x] of each(o.c)) if (key(k) && whole(x?.m, 0, 4)) { const a = play.c[k] ?? { m: 0, t: {}, s: {}, d: {} }; const d = { ...a.d }; for (const [i, v] of each(x.d)) if (/^[1-4]$/.test(i) && day(v) && !(d[i] <= v)) d[i] = v; play.c[k] = { m: Math.max(a.m, x.m), t: nums(a.t, x.t, Math.min), s: nums(a.s, x.s, Math.min), d } }
-  for (const [k, x] of each(o.now)) if (key(k) && !play.now[k] && Number.isFinite(x?.t)) play.now[k] = { t: x.t, s: x.s | 0, h: x.h | 0, u: x.u | 0, m: Math.min(4, x.m | 0), x: 1 }
-  for (const [k, x] of each(o.b)) if (/^[\w.-]{1,30}$/.test(k) && whole(x?.l, 1, 4)) { const a = play.b[k]; if (!a || a.l < x.l) play.b[k] = { l: x.l, d: day(x.d) ? x.d : today() } }
+  if (!o || typeof o !== 'object') return; const key = k => KEYS.test(k), day = d => /^\d{4}-\d\d-\d\d$/.test(d), each = x => Object.entries(x && typeof x === 'object' ? x : {}), nums = (a, b, f) => { const r = { ...a }; for (const [k, v] of each(b)) if (/^[1-4]$/.test(k) && Number.isFinite(v) && v >= 0) r[k] = k in r ? f(r[k], v) : v; return r }
+  for (const [k, x] of each(o.c)) if (key(k) && whole(x?.m, 0, 4)) { const a = play.c[k] ?? { m: 0, t: {}, s: {}, d: {} }; const d = { ...a.d }; for (const [i, v] of each(x.d)) if (/^[1-4]$/.test(i) && day(v) && !(d[i] <= v)) d[i] = v; play.c[k] = { m: Math.max(a.m, x.m), t: nums(a.t, x.t, Math.min), s: nums(a.s, x.s, Math.min), d, ...(a.f || x.f ? { f: [...new Set((a.f ?? '') + (FEATS.test(x.f ?? '') ? x.f ?? '' : ''))].join('') } : {}), ...Object.fromEntries(['n', 'g'].map(i => [i, Math.max(a[i] | 0, x[i] | 0)]).filter(e => e[1] > 0 && e[1] < 1e6)) } }
+  for (const [k, x] of each(o.now)) if (key(k) && !play.now[k] && Number.isFinite(x?.t)) play.now[k] = { t: x.t, s: x.s | 0, h: x.h | 0, u: x.u | 0, e: x.e | 0, r: x.r | 0, l: x.l | 0, n: x.n | 0, m: Math.min(4, x.m | 0), x: 1 }
+  for (const [k, x] of each(o.v === 2 ? o.b : renamed(o.b))) if (/^[\w.-]{1,30}$/.test(k) && whole(x?.l, 0, 4) && (x.l || day(x.g))) { const a = play.b[k], g = [a?.g, x.g].filter(day).sort()[0], b = !a || a.l < x.l ? { l: x.l, d: day(x.d) ? x.d : today() } : { l: a.l, d: a.d }; play.b[k] = g ? { ...b, g } : b }
   for (const [k, v] of each(o.life)) if (/^\w{1,8}$/.test(k) && Number.isFinite(v)) play.life[k] = Math.max(play.life[k] ?? 0, v)
   for (const [k, v] of each(o.daily)) if (day(k) && whole(v, 1, 4)) play.daily[k] = Math.max(play.daily[k] ?? 0, v)
+  const text = (l, f) => (Array.isArray(l) ? l : []).filter(f); play.open = [...new Set([...play.open, ...text(o.open, s => STATES[s])])]; play.had = [...new Set([...play.had, ...text(o.had, s => /^[a-z]{2,8}$/.test(s))])]
+  for (const [k, v] of each(o.won)) if (STATES[k] && Number.isFinite(v) && !(play.won[k] <= v)) play.won[k] = v
+  for (const [k, v] of each(o.see?.wore)) if (/^[a-z]{2,8}$/.test(k) && whole(v, 1, 4)) (play.see.wore ??= {})[k] = Math.max(play.see.wore[k] ?? 0, v)
+  const seen = new Set(play.log.map(x => x.join())); play.log = [...play.log, ...text(o.log, x => Array.isArray(x) && Number.isFinite(x[0]) && key(x[1]) && whole(x[2], 1, 4) && !seen.has(x.join()))].sort((a, b) => a[0] - b[0]).slice(-800); if (o.v !== 2) older(play)
   play.days = [...new Set([...play.days, ...(Array.isArray(o.days) ? o.days : []).filter(day)])].sort()
   for (const x of Array.isArray(o.secret) ? o.secret : []) hide(x); if (!quiet) keepPlay()
 }

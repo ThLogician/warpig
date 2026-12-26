@@ -191,3 +191,18 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+
+-----------------------------------------------------------
+The lettering of the map looks, each trimmed to the letters the maps need. All are under the SIL Open Font License 1.1 above.
+-----------------------------------------------------------
+fell.woff2      IM FELL DW Pica. Copyright (c) 2010, Igino Marini (mail@iginomarini.com)
+draft.woff2     Architects Daughter. Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)
+sketch.woff2    A subset of Cabin Sketch, renamed WarPig Sketch. Copyright 2011 The Cabin Project Authors (impallari@gmail.com), with Reserved Font Name "Cabin", "Cabin Sketch"
+arcade.woff2    A subset of Press Start 2P, renamed WarPig Arcade. Copyright 2012 The Press Start 2P Project Authors (cody@zone38.net), with Reserved Font Name "Press Start 2P"
+press.woff2     Old Standard. Copyright 2011 The Old Standard Project Authors (amkryukov@gmail.com)
+cinzel.woff2    Cinzel. Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)
+neon.woff2      Tilt Neon. Copyright 2019 The Tilt Project Authors (https://github.com/googlefonts/Tilt-Fonts)
+caveat.woff2    Caveat. Copyright 2014 The Caveat Project Authors (https://github.com/googlefonts/caveat)
+sniglet.woff2   Sniglet. Copyright (c) 2008, Haley Fiege (haley@kingdomofawesome.com), Copyright (c) 2012, Brenda Gallo (gbrenda1987@gmail.com), Copyright (c) 2013, Pablo Impallari (www.impallari.com)
+overpass.woff2  Overpass. Copyright 2021 The Overpass Project Authors (https://github.com/RedHatOfficial/Overpass)
