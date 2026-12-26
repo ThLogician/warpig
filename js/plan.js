@@ -140,6 +140,11 @@ export class Plan {   // seats: how many members each district elects, for the f
   }
 }
 // Dave's uses the same yardstick: the country voted 51.54% Democratic, on average, in 2016 and 2020
+// A real map with its loose bits handed to a neighbor. The law draws by the block, so a district can hang together there and still come apart in whole precincts
+export function mend(L, a, n) {
+  for (let i = 0; i < 4; i++) { const p = new Plan(L, n, Uint16Array.from(a)); p.count(); const l = p.check().broken; if (!l.length) break; for (const [k, bits] of l) for (const q of bits) for (const u of q) { const v = L.near[u].find(v => a[v] !== k); if (v !== undefined) a[u] = a[v] } }
+  return a
+}
 export const lean = ([a, b, c, d]) => a + b && c + d ? (a / (a + b) + c / (c + d)) * 50 - 51.54 : null
 export const pviText = v => v === null || v === undefined ? '\u2013' : Math.abs(v) < .5 ? 'Even' : `${v > 0 ? 'D' : 'R'}+${Math.round(Math.abs(v))}`
 const parts = k => k.slice(4).split('+')

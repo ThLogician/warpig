@@ -1,0 +1,18 @@
+// The twist packs: challenges he knows, each with a catch. Finishing a pack earns its ribbon. Their medal levels are in levels.json, and every one has been met by a map.
+import { STANDARD } from './course.js'
+const BASE = Object.fromEntries(STANDARD.map(d => [d.id, d]))
+// of: the challenge it's built on. rule: what draw.js holds him to
+const pack = (id, name, about, rule, catch1, ribbon, items) => ({ id, name, about, rule, catch: catch1, ribbon, list: items.split(' ').map(x => { const [of, st] = x.split('.'); return { ...BASE[of], id: of + st.toLowerCase(), of, st, rule, twist: true, more: catch1 } }) })
+export const TWISTS = [
+  pack('ud', 'Upside Down', 'South is up. Nothing else has changed, except everything.', 'flip', 'The map is upside down, with south at the top.', ['#1c3f77', '#f4efe2', '#d9a13a', '#f4efe2', '#1c3f77'], 'warm.VA shape.LA split.WA blue.IN red.MN close.PA'),
+  pack('cl', 'County Line', 'One brush, and it only paints whole counties.', 'wide', 'You can only paint whole counties here.', ['#6b8f3a', '#e8d9a0', '#6b8f3a', '#7a4a22', '#6b8f3a', '#e8d9a0', '#6b8f3a'], 'shape.AR close.SC blue.MS mirror.IA red.LA warm.WV'),
+  pack('pm', 'Permanent Marker', 'Paint it once and it stays painted.', 'once', 'Each spot can be painted only once. No undo, no eraser, no repainting.', ['#17181c', '#c4314b', '#17181c', '#efe8da', '#17181c', '#c4314b', '#17181c'], 'split.AR shape.SC blue.MN red.WA close.AZ mirror.WI'),
+  pack('nn', 'No Numbers', 'Nobody will tell you how many people live where.', 'eye', 'The population numbers are hidden. You get one weigh-in for each map.', ['#d9dbe0', '#5b6472', '#d9dbe0', '#5b6472', '#d9dbe0'], 'warm.NM warm.OR shape.IN split.KY warm.CO warm.VA'),
+  pack('dw', 'Down to the Wire', 'The filing deadline is minutes away.', 'clock', 'The clock is part of every medal.', ['#c4314b', '#f7c548', '#c4314b', '#f7c548', '#c4314b'], 'shape.UT split.CO warm.WI mirror.NV blue.AZ red.TN'),
+  pack('gi', 'Grandfathered In', 'Some of the districts are here already, and nobody’s moving them.', 'held', 'The locked districts were here before you. Draw the rest around them.', ['#5a3a68', '#b08bc0', '#5a3a68', '#d9b36a', '#5a3a68', '#b08bc0', '#5a3a68'], 'shape.AL red.OR close.NC blue.GA mirror.MI split.OH'),
+  pack('sg', 'Short Game', 'Every stroke counts, even the ones you undo.', 'golf', 'Strokes are part of every medal, and undoing one doesn’t give it back.', ['#2f7f4f', '#f4efe2', '#2f7f4f', '#f4efe2', '#2f7f4f', '#f4efe2', '#2f7f4f'], 'warm.CT split.OK blue.MD red.AL shape.MA close.NM'),
+  pack('sb', 'Secret Ballot', 'You know how these states vote. Prove it.', 'veil', 'Every vote is hidden until you turn the map in, and you can turn it in once.', ['#2f5fb3', '#f4efe2', '#c4314b', '#f4efe2', '#2f5fb3', '#f4efe2', '#c4314b'], 'blue.VA red.WI mirror.PA close.GA blue.NC red.MI'),
+  pack('lo', 'Lights Out', 'The power’s out, and all you have is a flashlight.', 'dark', 'You can only see the map around your brush.', ['#0d1020', '#f2c94c', '#0d1020', '#2b3157', '#0d1020', '#f2c94c', '#0d1020'], 'shape.MO warm.GA red.NJ split.NC blue.OH close.TN'),
+  pack('lc', 'Least Change', 'Fix today’s map, and leave as many people as you can where they are.', 'keep', 'You start from today’s map. The people you move count against you.', ['#8c6a3f', '#f0e2c4', '#4f8a83', '#f0e2c4', '#8c6a3f'], 'close.CO blue.VA red.PA shape.IL split.WI mirror.NC'),
+]
+export const RIBBON = { od: ['#1c3f77', '#efe8da', '#c4314b', '#d9a13a', '#c4314b', '#efe8da', '#1c3f77'], dt: ['#3a1f4a', '#c4314b', '#3a1f4a', '#2f5fb3', '#3a1f4a'], th: ['#21493f', '#d9b36a', '#21493f', '#d9b36a', '#21493f'], hr: ['#b5532a', '#f0e2c4', '#b5532a', '#33383f', '#b5532a', '#f0e2c4', '#b5532a'] }

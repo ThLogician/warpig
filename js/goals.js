@@ -1,9 +1,9 @@
 // The goals a challenge can set: how each one is measured, and how it reads. No screen code in here, so the tests use it too.
 // Seats always come from the 2020 presidential vote and ratings from the 2016 to 2020 blend, whatever he is looking at.
 import { Score, shares as groups } from './plan.js'
-export const PRES = '20_PRES', MIX = '16-20_COMP'
+export const PRES = '20_PRES', MIX = '16-20_COMP', SEATS = ['win', 'either', 'close', 'seats', 'off', 'safe', 'packed', 'crack', 'dummy', 'bell', 'egap'], BLEND = ['beat', 'sum', 'prop', 'bias', 'cube']   // the goals that count seats, and the ones that use the blend
 const total = a => a.reduce((x, y) => x + y, 0)
-export const margins = (p, key, shift = 0) => { const v = p.L.u.votes[key], a = new Float64Array(p.n + 1), b = new Float64Array(p.n + 1), d = p.d; for (let i = 0; i < p.L.n; i++) { a[d[i]] += v[0][i]; b[d[i]] += v[1][i] } return Array.from(a.slice(1), (x, k) => x + b[k + 1] ? (x - b[k + 1]) / (x + b[k + 1]) * 100 + shift : 0) }
+export const margins = (p, key, shift = 0) => { const v = p.L.u.votes[key], a = p.tally(v[0]), b = p.tally(v[1]); return Array.from(a.slice(1), (x, k) => x + b[k + 1] ? (x - b[k + 1]) / (x + b[k + 1]) * 100 + shift : 0) }   // a split precinct gives each block its share
 export const lean = (L, key) => { const v = L.u.votes[key], a = total(v[0]), b = total(v[1]); return (a - b) / (a + b) * 100 }
 export function rate(p, key = MIX) {   // Dave's five ratings on a set vote
   const v = p.L.u.votes[key] ? key : PRES, m = margins(p, v), d = p.t.slice(1), mean = f => total(d.map(f)) / d.length, all = [0, 1, 2, 3, 4, 5, 6].map(g => total(p.L.u.vap[g])); if (d.some(x => !x.num)) return null
@@ -20,8 +20,14 @@ export function facts(p, o = {}) {
     get top() { return once('top', () => Math.max(...t.map(x => (1 - x.vap[1] / (x.vap[0] || 1)) * 100))) }, get sum() { return total(Object.values(this.r)) }, get beats() { return o.real ? Object.values(this.r).filter((x, i) => x >= o.real[i]).length : 0 },
     // how many districts reach into a set of counties, counting only places where people live
     into: set => t.filter(x => set.some(i => x.counties[i] > 0)).length, across: set => t.filter(x => { const a = total(set.map(i => x.counties[i])); return a > 0 && a < x.pop }).length,
+    // feats of place. A split precinct counts wherever any of its blocks are
+    get peak() { return once('peak', () => { const lo = Math.min(...p.L.u.land[0]), hi = Math.max(...p.L.u.land[1]); return t.some(x => x.num && x.lo === lo && x.hi === hi) }) },
+    get inland() { return once('inland', () => { const out = new Set(); for (let i = 0; i < p.L.n; i++) if (p.L.edge[i]) { const o = p.split.get(i); if (!o) out.add(p.d[i]); else for (const e of o.E) if (e.v < 0) out.add(o.d[e.p]) } return t.filter((x, k) => x.num && !out.has(k + 1)).length }) },
+    // the share of people still in the district they started in. o.base: the map he began from
+    get kept() { return once('kept', () => { const b = o.base, pop = p.L.u.pop[0]; if (!b) return 0; let s = 0; for (let i = 0; i < p.L.n; i++) { const c = p.split.get(i); if (!c) { if (p.d[i] === b[i]) s += pop[i] } else for (let j = 0; j < c.n; j++) if (c.d[j] === b[i]) s += c.pop(j) } return s / p.L.total * 100 }) },
+    torn: names => names.filter(c => { const l = p.L.byCity[p.L.u.cities.indexOf(c) + 1] ?? []; return new Set(l.flatMap(i => p.split.has(i) ? [...p.split.get(i).d] : [p.d[i]])).size > 1 }),
     get curve() { const v = p.L.u.votes[MIX] ? MIX : PRES; return once('curve', () => Score.partisan(.5 + lean(p.L, v) / 200, this.m(v).map(x => .5 + x / 200))) },
-    get gap() { return once('gap', () => { const v = p.L.u.votes[PRES], a = new Float64Array(p.n + 1), b = new Float64Array(p.n + 1); for (let i = 0; i < p.L.n; i++) { a[p.d[i]] += v[0][i]; b[p.d[i]] += v[1][i] } let w = 0, all = 0; for (let k = 1; k <= p.n; k++) { const h = (a[k] + b[k]) / 2; w += a[k] > b[k] ? a[k] - h - b[k] : a[k] - (b[k] - h); all += h * 2 } return w / all * 100 }) },
+    get gap() { return once('gap', () => { const v = p.L.u.votes[PRES], a = p.tally(v[0]), b = p.tally(v[1]); let w = 0, all = 0; for (let k = 1; k <= p.n; k++) { const h = (a[k] + b[k]) / 2; w += a[k] > b[k] ? a[k] - h - b[k] : a[k] - (b[k] - h); all += h * 2 } return w / all * 100 }) },
   }
   return F
 }
@@ -63,8 +69,16 @@ export const GOALS = {
   ugly: [(f, x) => Math.min(...f.p.t.slice(1).map(y => y.num ? y.polsby * 100 : 100)) <= x, x => `One district with a Polsby-Popper score of ${x / 100} or less`, f => `now ${Math.min(...f.p.t.slice(1).map(y => y.num ? y.polsby : 1)).toFixed(3)}`],
   across: [(f, k) => f.across(f.o.set) <= k, (k, w) => `${few(k)} district${k === 1 ? '' : 's'} at most ${k === 1 ? 'crosses' : 'cross'} ${w.line}`, f => `now ${f.across(f.o.set)}`],
   into: [(f, k) => f.into(f.o.set) <= k, (k, w) => `${w.place} in ${few(k).toLowerCase()} district${k === 1 ? '' : 's'} or fewer`, f => `now ${f.into(f.o.set)}`],
-  flip: [(f, k, a, b) => flips(f, a, b) >= k, (k, a, b, w) => `${seat(k)} that switch parties between ${w.a} and ${w.b}`, (f, k, a, b) => `now ${flips(f, a, b)}`],
+  cities: [(f, ...c) => !f.torn(c).length, (...c) => { c.pop(); return `${names(c)} each in one piece` }, (f, ...c) => { const l = f.torn(c); return l.length ? `${names(l)} ${l.length === 1 ? 'is' : 'are'} split` : '' }],
+  touch: [f => !f.inland, () => 'No district landlocked, so each one touches the edge of the state', f => `${f.inland} landlocked`],
+  summit: [f => f.peak, () => 'One district that holds both the highest and the lowest ground in the state', () => 'not yet'],
+  kept: [(f, x) => f.kept >= x, x => `At least ${x}% of people still in the district they started in`, f => `now ${f.kept.toFixed(1)}%`],
+  // feats of the hand, counted while he plays. o.u: undos, o.e: things erased, o.run: golds in a row
+  clean: [f => !f.o.u && !f.o.e, () => 'Not one undo, and never the eraser', f => f.o.u || f.o.e ? 'not on this try' : 'so far, so good'],
+  twice: [(f, n = 2) => (f.o.run ?? 0) >= n, () => 'Two golds in a row, on two fresh maps', f => `${f.o.run ?? 0} in a row`],
+  flip: [(f, k, a, b) => flips(f, a, b) >= k, (k, a, b, w) => `${seat(k)} that ${k === 1 ? 'switches' : 'switch'} parties between ${w.a} and ${w.b}`, (f, k, a, b) => `now ${flips(f, a, b)}`],
 }
+const names = l => l.length < 2 ? l[0] ?? '' : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`
 const cube = f => { const v = .5 + lean(f.p.L, f.p.L.u.votes[MIX] ? MIX : PRES) / 200; return v ** 3 / (v ** 3 + (1 - v) ** 3) * 100 }
 const flips = (f, a, b) => { const x = f.m(a), y = f.m(b); return x.filter((v, i) => v > 0 !== y[i] > 0).length }
 const holding = f => { const t = f.p.t.slice(1); return f.m().filter((_, k) => f.o.set.some(i => t[k].counties[i] > 0)) }
@@ -73,6 +87,6 @@ const ruled = f => racesOf(f.p.L).filter(k => { const s = lean(f.p.L, k), m = f.
 export const met = (g, f) => GOALS[g[0]][0](f, ...g.slice(1))
 export const read = (g, w) => GOALS[g[0]][1](...g.slice(1), w)
 export const sofar = (g, f) => GOALS[g[0]][2](f, ...g.slice(1))
-// Medals build on each other: gold needs everything silver and bronze need. 0 none, 1 bronze, 2 silver, 3 gold, 4 platinum
+// Medals build on each other: gold needs everything silver and bronze need. 0 none, 1 bronze, 2 silver, 3 gold. Diamond is a feat of its own, on top of gold
 export function medal(levels, f) { let k = 0; while (k < levels.length && levels[k].every(g => met(g, f))) k++; return k }
 export const sound = f => f.whole && f.joined && (f.o.cap ? f.dev <= f.o.cap + 1e-9 : f.range <= 10 + 1e-9)   // what every challenge needs before any medal

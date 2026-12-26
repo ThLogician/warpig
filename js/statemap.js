@@ -4,7 +4,7 @@ import { feature, mesh, merge } from '../lib/geo.js'
 import { S, FIPS, load, keep } from './model.js'
 import { MapControls } from './controls.js'
 import { $, say } from './ui.js'
-import { LOOK, big } from './looks.js'
+import { LOOK, big, hair, lettering } from './looks.js'
 import { ask as shapes } from './ask.js'
 gl.setWorkerUrl(new URL('../lib/maplibre-gl-worker.js', import.meta.url).href)
 export let map, controls, on = {}
@@ -90,6 +90,7 @@ async function build() {
       ],
     },
   })
+  map.getCanvas().addEventListener('webglcontextrestored', () => dispatchEvent(new Event('revive')))   // see app.js: the map comes back, but its colors don't
   map.on('error', e => { if (location.search.includes('test')) console.log('MAP', e.error?.message); const t = e.tile?.tileID?.canonical; if (e.sourceId === 'streets' && stumble(t)) return; miss(e.sourceId, t); sorry(e.sourceId) })                 // a missing tile keeps the coarser one on screen
   const type = Promise.all(['700 34px Cabin', '400 25px Cabin'].map(f => document.fonts.load(f))).catch(() => 0)
   map.setMissingStyleImageResolver(async n => { await type; if (map.hasImage(n)) return; if (n === 'hatch') { const s = 18, d = new Uint8Array(s * s * 4); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const a = (x + s - y) % s; if (a < 3) d.set([255, 207, 122, a === 1 ? 210 : 105], (y * s + x) * 4) } map.addImage(n, { width: s, height: s, data: d }, { pixelRatio: 2 }) } else if (n === 'flip') { const s = 16, d = new Uint8Array(s * s * 4); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if ((x + y) % s < s / 2) d[(y * s + x) * 4 + 3] = 75; map.addImage(n, { width: s, height: s, data: d }, { pixelRatio: 2 }) } else if (/^(shield|poi)-/.test(n)) { const p = await street.icon(n, dark()); if (!map.hasImage(n)) map.addImage(n, p, { pixelRatio: 3 }) } else if (n[1] === ':') map.addImage(n, tag(n.slice(2), n[0]), { pixelRatio: 2 }) })
@@ -137,7 +138,7 @@ export const middle = () => ({ x: $('map').clientWidth / 2, y: $('map').clientHe
 // Labels are drawn once each: n district, t town, c county, p landmark
 const LABEL = { n: [700, 34, 'label', 9, 0, 46], t: [400, 25, 'town', 6, 16, 36], u: [400, 25, 'town', 6, 16, 36], c: [400, 23, 'cname', 6, 0, 36], p: [700, 25, 'label', 7, 24, 36] }
 function tag(t, k) {
-  const c = document.createElement('canvas'), x = c.getContext('2d'), [weight, px, who, halo, dot, tall] = LABEL[k], [ink, edge] = LOOK()[who], f = `${weight} ${Math.round(px * big())}px Cabin, sans-serif`; x.font = f; c.width = Math.ceil(x.measureText(t).width) + 16 + dot; c.height = Math.round(tall * big())
+  const c = document.createElement('canvas'), x = c.getContext('2d'), [weight, px, who, halo, dot, tall] = LABEL[k], l = LOOK(), own = faced === l.id && l.face, [ink, edge] = l[who], f = `${own && own[0] !== 'Head' ? 400 : weight} ${Math.round(px * big() * (own ? l.size ?? 1 : 1))}px ${own ? `"${own[0]}", ` : ''}Cabin, sans-serif`; x.font = f; c.width = Math.ceil(x.measureText(t).width) + 16 + dot; c.height = Math.round(tall * big())
   const X = c.width / 2 + (k === 'u' ? -dot : dot) / 2, Y = c.height / 2 + 1; x.font = f; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = halo; x.strokeStyle = edge; x.strokeText(t, X, Y); x.fillStyle = ink; x.fillText(t, X, Y)
   if (dot) { x.beginPath(); x.lineWidth = 4; if (k !== 'p') x.arc(k === 't' ? 11 : c.width - 11, Y - 1, 5, 0, 7); else for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 5 : 11; x.lineTo(16 + r * Math.cos(a), Y - 1 + r * Math.sin(a)) } x.closePath(); x.stroke(); x.fill() }
   return { width: c.width, height: c.height, data: new Uint8Array(x.getImageData(0, 0, c.width, c.height).data.buffer) }
@@ -214,7 +215,7 @@ export function precise(st, d, split, edge) {
 }
 export const colored = () => exact && close && map.getZoom() >= NEAR ? ['seats'] : ['area']   // which layer's colors he's looking at
 const glide = () => { if (!exact) return; close = false; veil(); working() }   // a flight moves faster than exact shapes can load, so it keeps the light ones
-export const paint = (d, c) => { map.setFeatureState({ source: 'area', id: d }, { c }); map.setFeatureState({ source: 'seats', sourceLayer: 'a', id: d }, { c }) }
+export const paint = (d, k) => { const c = hair(k, +d || 0); map.setFeatureState({ source: 'area', id: d }, { c }); map.setFeatureState({ source: 'seats', sourceLayer: 'a', id: d }, { c }) }
 export const see = (l, v) => map.setLayoutProperty(l, 'visibility', v ? 'visible' : 'none')
 export function land(shape) {   // everything outside this outline goes dark
   set('land', { type: 'Feature', properties: {}, geometry: shape }); set('mask', outside(shape))
@@ -234,19 +235,20 @@ function frame(bearing) {
   const el = $('map'), slim = innerWidth <= 640, w = el.clientWidth - (slim ? 22 : 44), h = el.clientHeight - (slim ? 118 : 44), room = covered(), side = innerWidth > 700 ? 60 : 0, k = Math.min((w - side - room) / (x - a), h / (y - b)), p = (a + x - room / k) / 2, q = (b + y) / 2   // leave room for an open panel
   return { center: new gl.MercatorCoordinate(c * p - s * q, s * p + c * q).toLngLat(), zoom: Math.log2(k / 512) }
 }
-function aim(bearing, pitch) {   // tilted land takes less room, so measure it where it would stand and step closer
-  const c = frame(bearing), el = $('map'), left = covered(), slim = innerWidth <= 640, w = el.clientWidth - (slim ? 24 : 110) - left, h = el.clientHeight - (slim ? 116 : 90), was = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }; let { center, zoom } = c; measuring = true
-  for (let i = 0; i < 6; i++) { map.jumpTo({ center, zoom, bearing, pitch }); let a = 1e9, b = 1e9, x = -1e9, y = -1e9; for (const q of home.few) { const p = map.project(q); if (p.x < a) a = p.x; if (p.x > x) x = p.x; if (p.y < b) b = p.y; if (p.y > y) y = p.y } center = map.unproject([(a + x) / 2 + (slim ? 0 : 28) - left / 2, (b + y) / 2]); zoom += Math.log2(Math.min(w / (x - a), h / (y - b))) * .85 }
+function aim(bearing, pitch, box) {   // tilted land takes less room, so measure it where it would stand and step closer. box: the room it may fill, and how far off the middle
+  const c = frame(bearing), el = $('map'), left = covered(), slim = innerWidth <= 640, [w, h, ox, oy] = box ?? [el.clientWidth - (slim ? 24 : 110) - left, el.clientHeight - (slim ? 116 : 90), (slim ? 0 : 28) - left / 2, 0], was = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }; let { center, zoom } = c; measuring = true
+  for (let i = 0; i < 6; i++) { map.jumpTo({ center, zoom, bearing, pitch }); let a = 1e9, b = 1e9, x = -1e9, y = -1e9; for (const q of home.few) { const p = map.project(q); if (p.x < a) a = p.x; if (p.x > x) x = p.x; if (p.y < b) b = p.y; if (p.y > y) y = p.y } center = map.unproject([(a + x) / 2 + ox, (b + y) / 2 + oy]); zoom += Math.log2(Math.min(w / (x - a), h / (y - b))) * .85 }
   map.jumpTo(was); measuring = false; return { center, zoom }
 }
-export function goHome(ms = 500) { if (!home || !$('map').clientWidth) return; map.resize(); const bearing = up ? 0 : home.tilt, c = three ? aim(bearing, 58) : frame(bearing); if (Math.abs(home.zoom - c.zoom) > .01 || !home.zoom) { home.zoom = c.zoom; look() } map.easeTo({ ...c, bearing, pitch: three ? 58 : 0, duration: ms }); if (three) setTimeout(sliders, ms + 50) }
+let turned = 0; export const spin = deg => { if (turned !== deg) { turned = deg; if (home) goHome(600) } }   // one twist puts south at the top
+export function goHome(ms = 500) { if (!home || !$('map').clientWidth) return; map.resize(); const bearing = (up ? 0 : home.tilt) + turned, c = three ? aim(bearing, 58) : frame(bearing); if (Math.abs(home.zoom - c.zoom) > .01 || !home.zoom) { home.zoom = c.zoom; look() } map.easeTo({ ...c, bearing, pitch: three ? 58 : 0, duration: ms }); if (three) setTimeout(sliders, ms + 50) }
 export const north = () => { up = !up; $('mNorth').setAttribute('aria-pressed', up); goHome(400) }
 export const is3d = () => three, homeZoom = () => home?.zoom ?? 6
 export function solid(v, all) {   // close up, the land tilts where he is. From farther out, the whole state does
-  const near = !all && home && map.getZoom() > home.zoom + .5; three = v; raise(); shade(); credit(streets() && !!laid); $('m3d').setAttribute('aria-pressed', v); $('tilt').hidden = !v; map.setTerrain(v ? { source: 'dem', exaggeration: S.set.height } : null); map.setPixelRatio(ratio()); if (!near) return goHome(900); map.easeTo({ pitch: v ? 58 : 0, duration: 700 }); setTimeout(sliders, 750)
+  const near = !all && home && map.getZoom() > home.zoom + .5; three = v; raise(); if (LOOK().live) look(); shade(); credit(streets() && !!laid); $('m3d').setAttribute('aria-pressed', v); $('tilt').hidden = !v; map.setTerrain(v ? { source: 'dem', exaggeration: S.set.height } : null); map.setPixelRatio(ratio()); if (!near) return goHome(900); map.easeTo({ pitch: v ? 58 : 0, duration: 700 }); setTimeout(sliders, 750)
 }
 function sliders() { $('tiltV').value = map.getPitch(); $('turnV').value = map.getBearing() }
-$('tiltV').oninput = e => map.jumpTo({ pitch: +e.target.value }); $('turnV').oninput = e => map.jumpTo({ bearing: +e.target.value })
+$('tiltV').oninput = e => map.jumpTo({ pitch: +e.target.value }); $('turnV').oninput = e => turned ? sliders() : map.jumpTo({ bearing: +e.target.value })   // upside down stays upside down
 // ---- the Streets background ----
 let lost = false, street, laid = '', bringing = false, vivid = false
 // When the street service doesn't answer, main roads kept with WarPig stand in for it, and it's tried again every few minutes
@@ -324,24 +326,50 @@ function tally() {
 const wanted = { fine: false, mesh: false }; export const edge = (l, v) => { wanted[l] = !!v; rule() }
 function rule() { see('fine', wanted.fine || shows('P')); see('mesh', wanted.mesh || shows('B')) }
 // The mountains show when he turns them on, and wherever they're the point: the topographic map, 3D, and the challenge about the Blue Ridge
-const shade = () => see('hills', (S.set.relief || S.set.topo || three || S.draw?.ch === 'od.ridge') && !above())
+const hilly = () => !!(S.set.relief || S.set.topo || three || S.draw?.ch === 'od.ridge') && !above(), shade = () => see('hills', hilly())
+// ---- looks painted live ----
+// The districts are drawn in flat colors, and atelier.js turns that picture into watercolor, glass and the rest. Only over the plain background, seen from straight above
+const FLAT = 'rgb(1,2,3)'   // marks what's outside
+let art, easel, ready, late = [], coarse = false, last1 = 0
+const plain = () => !!LOOK().live && !S.set.topo && !streets() && !above() && !three && !pale && !vivid && !slim
+export const painted = () => plain() && !!art?.ART[LOOK().id]
+async function brushes() {
+  art = null; try { const m = await import('./atelier.js'), sea = { 'fill-color': ['case', ['has', 'w'], FLAT, FLAT], 'fill-antialias': false }   // a color that could vary keeps the water from being drawn before the districts
+    map.addLayer({ id: 'art0', type: 'custom', renderingMode: '2d', render: g => { if (painted()) look1(g, 'dry') } }, 'hills')   // the districts, before any water
+    map.addLayer({ id: 'bay', type: 'fill', source: 'water', maxzoom: 12, layout: { visibility: 'none' }, filter: map.getFilter('water'), paint: sea }, 'hills'); map.addLayer({ id: 'bay2', type: 'fill', source: 'blocks', 'source-layer': 'w', minzoom: 12, layout: { visibility: 'none' }, paint: sea }, 'hills')
+    map.addLayer({ id: 'art', type: 'custom', renderingMode: '2d', onAdd(_, g) { easel = m.studio(g) }, onRemove() { easel = null }, render: g => { if (painted()) stroke(g) } }, 'hills'); map.addLayer({ id: 'art2', type: 'custom', renderingMode: '2d', render: g => { if (painted() && ready) again1(g) } }, 'cnames'); art = m; look()
+  } catch (e) { console.warn('Looks are using plain colors here.', e.message) }
+}
+// The mountains' shading spills past the state, so the outside is painted once more on top of it
+const again1 = g => { try { easel.paint({ ...ready, into: g.getParameter(g.FRAMEBUFFER_BINDING), outside: true }) } catch { /* the first coat stays */ } }
+const grain = g => { const w = g.drawingBufferWidth, r = w / map.getCanvas().clientWidth; return [w, g.drawingBufferHeight, r, r > 1.3 ? 2 : 1] }, look1 = (g, name) => { const [w, h, , step] = grain(g); if (!easel) return; easel.size(w, h, step); g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, easel.tex[name]); g.copyTexSubImage2D(g.TEXTURE_2D, 0, 0, 0, 0, 0, w, h) }
+function stroke(g) {
+  const box = map.getCanvas(), cw = box.clientWidth, [, , r, step] = grain(g), into = g.getParameter(g.FRAMEBUFFER_BINDING), W = LOOK().water
+  const t = performance.now(), going = map.isMoving(); if (going && t - last1 < 400) { late.push(t - last1); if (late.length > 14) { late.shift(); coarse = late.reduce((a, b) => a + b) / 14 > (coarse ? 30 : 42) } } else if (!going) late = []; last1 = t   // a small computer paints at half the detail while the map moves
+  try {
+    look1(g, 'wet'); easel.pour(step, r, LOOK().coast); easel.measure(step)
+    const z = map.getZoom(), L = Math.floor(z), c = map.unproject([cw / 2, box.clientHeight / 2]), k = 512 * 2 ** L, y = (1 - Math.asinh(Math.tan(c.lat * Math.PI / 180)) / Math.PI) / 2, b = map.getBearing() * Math.PI / 180
+    easel.paint(ready = { look: LOOK().id, ratio: r, step, into, river: S.set.water && [1, 3, 5].map(i => parseInt(W.slice(i, i + 2), 16) / 255), half: coarse && going, at: [(c.lng + 180) / 360 * k % 4096, y * k % 4096], zoom: 2 ** (z - L), spin: [Math.cos(b), -Math.sin(b)], strong: S.set.strength / 100 })
+  } catch (e) { console.warn('This look needs its plain colors here.', e.message); g.bindFramebuffer(g.FRAMEBUFFER, into); art = null; setTimeout(look) }
+}
 let tiles = ''
 export function look() {
-  if (!map) return; const s = S.set, T = s.topo, G = streets(), A = above(), [lo, hi] = LAND[now]; photos(A); tribal(!!s.tribal); if (G && laid !== (dark() ? 'night' : 'day')) lay()
+  if (!map) return; const s = S.set, T = s.topo, G = streets(), A = above(), [lo, hi] = LAND[now]; if (art === undefined && plain()) brushes(); const Q = painted(), edge = Q ? LOOK().edge : [1, 1]; photos(A); tribal(!!s.tribal); if (G && laid !== (dark() ? 'night' : 'day')) lay()
   const on = G && !!laid; for (const l of ours()) see(l, on && (l !== 'st-county' || s.towns && !shows('C')) && !(shows('T') && /^st-(city|town|village)$/.test(l))); map.setPaintProperty('hills', 'hillshade-exaggeration', (on ? .5 : .85) * soft('relief')); document.body.classList.toggle('streets', on); raise(); thin(); tally(); rule(); credit(on)
-  shade(); see('tint', T); for (const l of ['water', 'wet', 'streams']) see(l, !on && !A && (s.water || T)); for (const l of ['water', 'wet']) map.setPaintProperty(l, 'fill-opacity', .9 * soft('water')); for (const l of ['water', 'wet']) map.setPaintProperty(l, 'fill-color', T ? '#2f6f9f' : LOOK().water); map.setPaintProperty('streams', 'line-color', T ? '#2f6f9f' : LOOK().stream); const z = home?.zoom ?? 6; map.setPaintProperty('streams', 'line-opacity', T ? .9 * soft('water') : ['interpolate', ['linear'], ['zoom'], z + .35, 0, z + 1.1, .75 * soft('water')]); see('towns', s.towns && !on && !shows('T')); see('cnames', s.towns && !on && !shows('C'))
+  shade(); see('tint', T); for (const l of ['water', 'wet', 'streams']) see(l, !on && !A && (s.water || T) && !(Q && l !== 'streams')); if (easel) { const M = Q && hilly(); see('art0', Q); see('art', Q); see('art2', M); for (const l of ['mask', 'mask2']) see(l, !Q || M); for (const l of ['bay', 'bay2']) see(l, Q && !!s.water); } for (const l of ['land', 'land2']) see(l, !Q); for (const l of ['water', 'wet']) map.setPaintProperty(l, 'fill-opacity', .9 * soft('water')); for (const l of ['water', 'wet']) map.setPaintProperty(l, 'fill-color', T ? '#2f6f9f' : LOOK().water); map.setPaintProperty('streams', 'line-color', T ? '#2f6f9f' : LOOK().stream); const z = home?.zoom ?? 6; map.setPaintProperty('streams', 'line-opacity', T ? .9 * soft('water') : ['interpolate', ['linear'], ['zoom'], z + .35, 0, z + 1.1, .75 * soft('water')]); see('towns', s.towns && !on && !shows('T')); see('cnames', s.towns && !on && !shows('C'))
   if (T) map.setPaintProperty('tint', 'color-relief-color', ['interpolate', ['linear'], ['elevation'], ...RAMP.flatMap(([t, c]) => [(lo + (hi - lo) * t) / 3.28084, c])])
   const c = T || s.contours, r = s.ridges, t = `topo://{z}-{x}-{y}/${c ? 1 : 0}${r ? 1 : 0}${hi - lo < 1000 ? 10 : hi - lo < 2500 ? 5 : 1}`; see('topo', c || r); map.setPaintProperty('topo', 'raster-opacity', soft('lines')); if ((c || r) && t !== tiles) { tiles = t; map.getSource('topo').setTiles([t]) }
-  full.area = full.seats = pale ? .12 : T ? controls.drawing ? .3 : 0 : s.strength / (on || A ? vivid ? 150 : 225 : 100); for (const l of ['units', 'pieces', 'blocks']) map.setPaintProperty(l, 'fill-opacity', full.area); for (const l of ['lines', 'dist']) map.setPaintProperty(l, 'line-width', slim && l === 'lines' ? ['interpolate', ['linear'], ['zoom'], 5, T ? 1 : .6, 10, T ? 2.4 : 1.7] : ['interpolate', ['linear'], ['zoom'], 6, T ? 2.6 : 1.8, 10, T ? 4.4 : 3.6, 15, T ? 6 : 5])
-  dress(); const w = wear(); full.lines = full.dist = soft('dist'); if (w.glow) full.glow = full.dglow = w.glow[3] * soft('dist'); map.setPaintProperty('county', 'line-opacity', w.countyO * soft('county')); map.setPaintProperty('city', 'line-opacity', .75 * soft('city')); map.setPaintProperty('fine', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 7.5, .12 * w.fineO * soft('fine'), 10, .45 * w.fineO * soft('fine')]); map.setPaintProperty('dots', 'circle-opacity', soft('dots')); for (const l of ['tall', 'tallb']) map.setPaintProperty(l, 'fill-extrusion-opacity', soft('houses')); for (const l of ['land', 'land2']) map.setPaintProperty(l, 'fill-color', pale ? w.pale : w.land); full.mask = full.mask2 = on ? s.neighbors ? .35 : .68 : s.neighbors ? .72 : 1; veil(); if (three) map.setTerrain({ source: 'dem', exaggeration: s.height }); map.setPixelRatio(ratio()); controls.twoFingers = s.move === 'two'; controls.swipe = s.swipe === 'zoom' || s.move !== 'two' ? 'zoom' : 'move'; $('mTopo').setAttribute('aria-pressed', !!T)
+  full.area = full.seats = Q ? 1 : pale ? .12 : T ? controls.drawing ? .3 : 0 : s.strength / (on || A ? vivid ? 150 : 225 : 100); for (const l of ['units', 'pieces', 'blocks']) map.setPaintProperty(l, 'fill-opacity', full.area); for (const l of ['lines', 'dist']) map.setPaintProperty(l, 'line-width', slim && l === 'lines' ? ['interpolate', ['linear'], ['zoom'], 5, T ? 1 : .6, 10, T ? 2.4 : 1.7] : ['interpolate', ['linear'], ['zoom'], 6, T ? 2.6 : 1.8 * edge[0], 10, T ? 4.4 : 3.6 * edge[0], 15, T ? 6 : 5 * edge[0]])
+  dress(); const w = wear(), dark1 = Q ? 1.9 : 1; full.lines = full.dist = soft('dist') * edge[1]; if (w.glow) full.glow = full.dglow = w.glow[3] * soft('dist'); map.setPaintProperty('county', 'line-opacity', w.countyO * soft('county')); map.setPaintProperty('city', 'line-opacity', .75 * soft('city')); map.setPaintProperty('fine', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 7.5, .12 * w.fineO * dark1 * soft('fine'), 10, .45 * w.fineO * dark1 * soft('fine')]); map.setPaintProperty('dots', 'circle-opacity', soft('dots')); for (const l of ['tall', 'tallb']) map.setPaintProperty(l, 'fill-extrusion-opacity', soft('houses')); for (const l of ['land', 'land2']) map.setPaintProperty(l, 'fill-color', pale ? w.pale : w.land); full.mask = full.mask2 = on ? s.neighbors ? .35 : .68 : s.neighbors && !Q ? .72 : 1; veil(); if (three) map.setTerrain({ source: 'dem', exaggeration: s.height }); map.setPixelRatio(ratio()); controls.twoFingers = s.move === 'two'; controls.swipe = s.swipe === 'zoom' || s.move !== 'two' ? 'zoom' : 'move'; $('mTopo').setAttribute('aria-pressed', !!T)
 }
 // His look: background, borders, shading and labels
-let worn = null
+let worn = null, faced = null
+async function letters(l) { try { await lettering(l); faced = l.id; worn = null; if (LOOK().id === l.id) dress() } catch { /* the usual lettering will do */ } }
 function dress() {
-  const l = wear(), now1 = [l.id, l.sun, big()].join(); if (worn === now1) return; const set = (k, p, v) => map.setPaintProperty(k, p, v); $('state').style.background = l.back; set('bg', 'background-color', l.back); for (const k of ['mask', 'mask2']) set(k, 'fill-color', l.veil ?? l.back); set('lines', 'line-color', l.line); set('dist', 'line-color', l.line); set('mesh', 'line-color', l.fine)
+  const l = wear(), Q = painted(), now1 = [l.id, l.sun, big(), Q].join(); if (l.face && faced !== l.id) letters(l); if (worn === now1) return; const set = (k, p, v) => map.setPaintProperty(k, p, v); $('state').style.background = l.back; set('bg', 'background-color', Q ? FLAT : l.back); for (const k of ['mask', 'mask2']) set(k, 'fill-color', Q ? FLAT : l.veil ?? l.back); set('lines', 'line-color', l.line); set('dist', 'line-color', l.line); set('mesh', 'line-color', l.fine)
   set('fine', 'line-color', l.fine); set('county', 'line-color', l.county); set('hills', 'hillshade-shadow-color', l.shadow); set('hills', 'hillshade-highlight-color', l.high); set('hills', 'hillshade-accent-color', l.accent)
   const wall = l.house ?? '#dcd6cb'; for (const k of ['tall', 'tallb']) set(k, 'fill-extrusion-color', ['case', ['==', ['feature-state', 'c'], null], wall, ['interpolate', ['linear'], .32, 0, ['to-color', ['feature-state', 'c'], wall], 1, wall]])
-  for (const k of ['glow', 'dglow']) { see(k, l.glow); if (l.glow) { set(k, 'line-color', l.glow[0]); set(k, 'line-width', l.glow[1]); set(k, 'line-blur', l.glow[2]); full[k] = l.glow[3] } }
+  for (const k of ['glow', 'dglow']) { see(k, l.glow && !Q); if (l.glow) { set(k, 'line-color', l.glow[0]); set(k, 'line-width', l.glow[1]); set(k, 'line-blur', l.glow[2]); full[k] = l.glow[3] } }
   for (const i of map.listImages()) if (i[1] === ':') map.removeImage(i)   // labels are drawn again in the new ink
   worn = now1; for (const k of ['names', 'towns', 'cnames', 'pins']) { const s = map.getSource(k), d = given.get(k); if (s && d) s.setData(d) }
 }
@@ -375,12 +403,17 @@ async function sign(b, t) {   // a saved picture has to say where its streets, b
   const i = await createImageBitmap(b), c = new OffscreenCanvas(i.width, i.height), x = c.getContext('2d'), k = i.width / map.getCanvas().clientWidth; x.drawImage(i, 0, 0); x.font = `${11 * k}px Cabin, sans-serif`; const w = x.measureText(t).width + 12 * k
   x.fillStyle = dark() ? '#0b0f1ac0' : '#ffffffc0'; x.fillRect(i.width - w, i.height - 18 * k, w, 18 * k); x.fillStyle = dark() ? '#cdd5ec' : '#3c3b38'; x.textBaseline = 'middle'; x.fillText(t, i.width - w + 6 * k, i.height - 9 * k); return c.convertToBlob({ type: 'image/png' })
 }
-export async function sharp() {   // the same picture with more detail, for one that will be enlarged
-  const was = map.getPixelRatio(), k = Math.min(3, Math.max(was, 2.4)); if (k - was < .3) return picture()
+export async function sharp(to = 2.4) {   // the same picture with more detail, for one that will be enlarged
+  const was = map.getPixelRatio(), k = Math.min(Math.max(3, to), Math.max(was, to)); if (k - was < .3) return picture()
   try { map.setPixelRatio(k); await new Promise(r => { const t = setTimeout(r, 6000); map.once('idle', () => { clearTimeout(t); r() }) }); return await picture() } finally { map.setPixelRatio(was) }
 }
+// The whole state, framed for a picture of w by h with room left for words at the top and the foot. Then the map goes back to where he was
+export async function portrait(w, h, top, foot, side) {
+  const el = $('map'), k = Math.max(w / el.clientWidth, h / el.clientHeight), was = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }, low1 = map.getMinZoom(), bearing = (up ? 0 : home.tilt) + turned, still = () => new Promise(r => { const t = setTimeout(r, 6000); map.once('idle', () => { clearTimeout(t); r() }); map.triggerRepaint() })
+  try { map.setMinZoom(1); map.jumpTo({ ...aim(bearing, three ? 58 : 0, [(w - side * 2) / k, (h - top - foot) / k, 0, (foot - top) / 2 / k]), bearing, pitch: three ? 58 : 0 }); await still(); return await sharp(Math.min(4.2, Math.max(2.4, k))) } finally { map.jumpTo(was); map.setMinZoom(low1) }
+}
 // Where he's looking, in a few numbers for a link. Nothing if it's the whole state, the way it opened
-export function whereAt() { if (!home || !map) return ''; const z = map.getZoom(), c = map.getCenter(), b = map.getBearing(), p = map.getPitch(); if (!three && Math.abs(z - home.zoom) < .08 && Math.abs(b - (up ? 0 : home.tilt)) < .5) return ''; return `@${[c.lat.toFixed(4), c.lng.toFixed(4), z.toFixed(1), Math.round(b), Math.round(p)].join()}` }
+export function whereAt() { if (!home || !map) return ''; const z = map.getZoom(), c = map.getCenter(), b = map.getBearing(), p = map.getPitch(); if (!three && Math.abs(z - home.zoom) < .08 && Math.abs(b - (up ? 0 : home.tilt) - turned) < .5) return ''; return `@${[c.lat.toFixed(4), c.lng.toFixed(4), z.toFixed(1), Math.round(b), Math.round(p)].join()}` }
 export function goTo(t) { const [lat, lng, zoom, bearing = 0, pitch = 0] = t.split(',').map(Number); if (![lat, lng, zoom, bearing, pitch].every(Number.isFinite) || Math.abs(lat) > 85 || Math.abs(lng) > 180) return; if (pitch > 5 && !three) solid(true); setTimeout(() => map.jumpTo({ center: [lng, lat], zoom: Math.max(2, Math.min(18, zoom)), bearing, pitch: Math.max(0, Math.min(75, pitch)) }), pitch > 5 ? 950 : 0) }
 export const height = ([x, y]) => map.queryTerrainElevation?.([x, y])
 
@@ -391,7 +424,7 @@ export function stopFlight() { if (flight) { flight = 0; glide(); map.stop(); $(
 export const flying = () => flight > 0
 export async function fly(say) {
   dispatchEvent(new Event('flown'))
-  const me = flight = Date.now(), was = three; glide(); if (!three) { three = true; $('m3d').setAttribute('aria-pressed', true); $('tilt').hidden = false; map.setTerrain({ source: 'dem', exaggeration: S.set.height }); raise(); shade() }
+  const me = flight = Date.now(), was = three; glide(); if (!three) { three = true; $('m3d').setAttribute('aria-pressed', true); $('tilt').hidden = false; map.setTerrain({ source: 'dem', exaggeration: S.set.height }); raise(); if (LOOK().live) look(); shade() }
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches
   for (const [name, y, x, z, bearing] of STOPS) { if (flight !== me) return; say(name, true); const o = { center: [x, y], zoom: z, bearing, pitch: 66 }; calm ? map.jumpTo(o) : map.easeTo({ ...o, duration: 7000, easing: t => t * t * (3 - 2 * t) }); await new Promise(r => setTimeout(r, calm ? 3500 : 7600)) }
   if (flight === me) { flight = 0; glide(); was ? goHome(3000) : solid(false, true); say('') ; $('says').style.opacity = 0 }

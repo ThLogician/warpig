@@ -3,6 +3,7 @@ import { S, STATES, FIPS, load, congress } from './model.js'
 import { now, races, main, stateFill, fill, REDREW, within, mapOf } from './results.js'
 import { geoAlbersUsa, geoPath, feature, mesh } from '../lib/geo.js'
 import { $ } from './ui.js'
+import { LOOK, hair, lettering } from './looks.js'
 const svg = $('us'), path = geoPath(), SMALL = ['NH', 'VT', 'MA', 'RI', 'CT', 'NJ', 'DE', 'MD'], ASPECT = 975 / 610, AREA = { ...FIPS, 11: 'DC' }
 const NUDGE = { LA: [-10, 0], FL: [14, 4], MI: [12, 24], ID: [0, 16], KY: [8, 2], CA: [-8, 0], WV: [-4, 5], HI: [-14, -12], AK: [0, -4], MN: [-4, 0], VA: [8, 3], NY: [4, 0], TN: [0, 1], OK: [8, 0] }
 let shapes, hooks, boxed = ''
@@ -16,6 +17,8 @@ export async function setup(h) {
   svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { mark(); h.hover(null) } })
   svg.addEventListener('click', e => { const a = at(e); if (a) h.tap(a, e); else h.hover(null) })
 }
+// Where each state sits on this map and its outline, for the campaign
+export const places = () => Object.fromEntries(Object.entries(shapes).map(([s, { d, c }]) => [s, { d, at: [c[0] + (NUDGE[s]?.[0] ?? 0), c[1] + (NUDGE[s]?.[1] ?? 0)] }]))
 const scale = () => { const r = svg.getBoundingClientRect(), slim = innerWidth <= 640; return Math.min(r.width / 975, r.height / (slim ? 750 : 610)) || 1 }
 function boxes() {   // sized in screen pixels, so they stay easy to tap on any window
   const slim = innerWidth <= 640; svg.setAttribute('viewBox', `0 0 975 ${slim ? 750 : 610}`); const k = scale(), touch = matchMedia('(any-pointer:coarse)').matches, l = [...SMALL, ...(now().k === 'P' && now().y > 1960 ? ['DC'] : [])], n = l.length; boxed = l.join()
@@ -72,6 +75,20 @@ export async function paint(quick) {
   for (const e of svg.querySelectorAll('.sm rect')) e.style.fill = tint[e.parentNode.dataset.s]
   if (!byD) { extras(); if (k !== 'H' && stripes) for (const s in shapes) if (main(within(s, y))?.flip) f += `<path d="${shapes[s].d}"/>` }
   if (byD && !quick) { await districts(); const c = {}, one = {}; for (const s in STATES) { const l = races(s); for (const r of l) c[s + r.d] = r; if (l.length === 1) one[s] = l[0] } for (const e of g.children) { const r = c[e.dataset.s + e.dataset.d] ?? one[e.dataset.s]; e.style.fill = r ? fill(r) : '#2f3036'; if (r?.flip && stripes) f += `<path d="${e.getAttribute('d')}"/>` } }
-  $('gF').innerHTML = f
+  $('gF').innerHTML = f; coat()
 }
+// ---- the country in a look ----
+// The states or districts go onto a canvas in flat colors, and atelier.js paints over them, as it does on a state's own map. The svg on top keeps the names, the taps and the small states
+let easel = null, busy = 0; const coat = () => { if (!busy) busy = requestAnimationFrame(() => { busy = 0; brush().catch(e => { console.warn('The country keeps its plain colors.', e.message); easel = 0; bare() }) }) }, bare = () => { document.body.classList.remove('painted'); easel?.c.setAttribute('hidden', '') }
+async function brush() {
+  const L = LOOK(), st = $('stage'); if (!L.live || S.st || easel === 0 || !st.clientWidth) return bare(); const m = await import('./atelier.js')
+  if (!easel) { const c = document.createElement('canvas'), gl = c.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true }); if (!gl) { easel = 0; return bare() } c.id = 'usArt'; c.setAttribute('aria-hidden', 'true'); st.prepend(c); c.addEventListener('webglcontextlost', () => { c.remove(); if (easel?.c === c) easel = null; setTimeout(coat, 1500) }); const p = document.createElement('canvas'); easel = { c, gl, s: m.studio(gl), p, x: p.getContext('2d') } }
+  if (S.st || LOOK().id !== L.id) return; const { c, gl, s, p, x } = easel, w = st.clientWidth, h = st.clientHeight, r = Math.min(2, devicePixelRatio || 1, Math.sqrt(3e6 / (w * h))), W = Math.round(w * r), H = Math.round(h * r), step = r > 1.3 ? 2 : 1, box = svg.getBoundingClientRect(), at = st.getBoundingClientRect(), tall = svg.viewBox.baseVal.height, k = Math.min(box.width / 975, box.height / tall), dx = box.x - at.x + (box.width - 975 * k) / 2, dy = box.y - at.y + (box.height - tall * k) / 2
+  if (c.width !== W || c.height !== H) { c.width = p.width = W; c.height = p.height = H } x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = 'rgb(1,2,3)'; x.fillRect(0, 0, W, H); x.setTransform(k * r, 0, 0, k * r, dx * r, dy * r)
+  const list = $('gD').style.display === 'none' ? svg.querySelectorAll('.st') : $('gD').children; let i = 0; for (const e of list) { const f = e.style.fill, q = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(f); x.fillStyle = hair(q ? '#' + q.slice(1).map(v => (+v).toString(16).padStart(2, '0')).join('') : f, i++); x.fill(paths.get(e) ?? keepPath(e)) }
+  s.size(W, H, step); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, s.tex.dry); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, p); gl.bindTexture(gl.TEXTURE_2D, s.tex.wet); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, p); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); s.pour(step, r, 1); s.measure(step); s.paint({ look: L.id, ratio: r, step, strong: .86, at: [700, 420] })
+  c.removeAttribute('hidden'); const v = svg.style; v.setProperty('--lab', L.label[0]); v.setProperty('--halo', L.label[1]); v.setProperty('--line', L.line); v.setProperty('--thin', L.edge[0] * .9); v.setProperty('--face', `"${L.face[0]}"`); v.setProperty('--size', L.size ?? 1); document.body.classList.add('painted'); lettering(L).catch(() => 0)
+}
+const paths = new WeakMap(), keepPath = e => { const p = new Path2D(e.getAttribute('d')); paths.set(e, p); return p }
+addEventListener('look', () => { if (shapes && hooks) coat() })
 export { ASPECT }

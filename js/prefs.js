@@ -1,7 +1,7 @@
 // The settings window: every choice by topic, and one button that puts them all back.
 import { S, SHADE, FIRST_SET, VERSION, RELEASED, keep } from './model.js'
 import { dialog, say, shut } from './ui.js'
-import { LOOKS, open as earned, wear } from './looks.js'
+import { LOOKS, open as earned, toward, wear } from './looks.js'
 import { settled, backdrop, back0, help, credits } from './app.js'
 import { icon } from './icons.js'
 const TOPICS = [['results', 'Results', 'statistics'], ['map', 'Map and Terrain', 'map'], ['draw', 'Drawing', 'pencil'], ['look', 'Look', 'colors'], ['keys', 'Controls', 'move'], ['open', 'Opening Screen', 'open'], ['backup', 'Backups', 'saved'], ['offline', 'Offline', 'offline'], ['about', 'About', 'info']]
@@ -29,7 +29,7 @@ const num1 = (k, t) => `<label><i style="width:14px;height:30px;border-radius:3p
 const PAGE = {
   results: () => ROWS.results.map(row).join('') + `<div class="opt1 tall"><div><b>Margins</b><small>How many points ahead counts as each shade.</small></div><div class="nums" style="flex-wrap:wrap">${num1(1, 'Safe')}${num1(2, 'Likely')}${num1(3, 'Lean')}<button data-preset="15,5,1">Standard 15, 5, 1</button><button data-preset="5,3,1">Alternate 5, 3, 1</button></div></div>`,
   draw: () => `<div class="opt1"><div><b>What Details Shows</b><small>Hide the numbers you never use, and put the rest in order.</small></div><button data-go="parts">Choose\u2026</button></div><div class="opt1"><div><b>Second Details Panel</b><small>Watch a district and a precinct at the same time.</small></div><input class="sw" type="checkbox" role="switch" data-second ${S.set.panes.includes(',') ? 'checked' : ''} aria-label="Second details panel"></div>${ROWS.results.filter(r => r[0] === 'two').map(row).join('')}${ROWS.keys.filter(r => r[0] === 'move').map(row).join('')}`,
-  look: () => ROWS.look.map(row).join('') + `<h3>Map colors</h3><p class="dim">Medals in Challenges unlock new ones.</p><div class="gallery">${LOOKS.map(l => `<button data-look="${l.id}" aria-pressed="${l.id === S.set.look && earned(l)}" ${earned(l) ? '' : 'disabled'}>${l.art()}<b>${l.name}</b><small>${earned(l) ? l.id === S.set.look ? 'In use' : 'Tap to use' : l.need()}</small></button>`).join('')}</div>`,
+  look: () => ROWS.look.map(row).join('') + `<h3>Map colors</h3><p class="dim">You earn new ones in Challenges.</p><div class="gallery">${LOOKS.map(l => `<button data-look="${l.id}" aria-pressed="${l.id === S.set.look && earned(l)}" ${earned(l) ? '' : 'disabled'}>${l.sketch()}<b>${l.name}</b><small>${earned(l) ? l.id === S.set.look ? 'In use' : 'Tap to use' : toward(l)[2]}</small></button>`).join('')}</div>`,
   keys: () => ROWS.keys.map(row).join('') + '<div class="row"><button data-go="keys">See Every Shortcut</button></div>',
   backup: () => '<p class="dim">Looking\u2026</p>', offline: () => '<p class="dim">Looking\u2026</p>',
   about: () => `<p><b style="font:calc(20px*var(--t)) Head,serif">WarPig ${VERSION}</b><br><span class="dim">${RELEASED}</span></p><p>Elections on real terrain, and district drawing for every state. Everything runs on this computer: no account, no ads, no tracking.</p><div class="row"><button data-go="news">What\u2019s New</button><button data-go="report">Report a Problem</button><button data-go="credits">Credits and Sources</button></div>`,

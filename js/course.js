@@ -7,7 +7,7 @@ const even = (x, side, foes) => ['The seat with the smallest margin is the one t
 const out = (w, P) => { const s = `a ${P === 'D' ? 'Democratic' : 'Republican'} seat on 2020 votes. Get one as close as you can.`; return w.no?.includes(P) ? `No map here can win ${s}` : w.no?.includes(P.toLowerCase()) ? `The computer never found a map here that wins ${s}` : '' }
 
 // x: names worked out from the state itself. big: counties with more people than a district. D, R: each party's strongest counties. M: the largest minority shares
-export const STANDARD = [
+const TWELVE = [
   { id: 'warm', name: 'Warm-Up', say: w => `Draw ${w.n} connected districts with nobody left out. The closer the populations, the better the medal.`, rank: f => -f.range,
     hints: () => ['Start at an edge of the state and work inward, so nobody gets stranded in a corner.', 'Paint by County for the big pieces. Switch to Precinct near the borders to even out the numbers.', 'The Districts list shows how far each one is from the right size. Trade small precincts between one that’s over and a neighbor that’s under.'],
     shows: ['One person, one vote. In 1964 the Supreme Court said House districts in a state have to hold equal numbers of people, as nearly as is practicable. Real maps split precincts to get within a few people.', ...COURT('376/1', 'Wesberry v. Sanders, 1964')] },
@@ -45,6 +45,10 @@ export const STANDARD = [
     hints: x => ['Analyze shows both maps’ ratings side by side. A line on each bar marks the one to beat.', `Its weakest rating is ${x.w.weak}. Start there.`, 'Compactness and Splitting tend to rise together. Competitiveness often pulls against them.'],
     shows: ['No map wins everything. Raising one rating often lowers another, so every map is a choice about what matters most.', 'Dave’s Redistricting', 'https://medium.com/dra-2020/filtering-sorting-maps-8f617be3903a'] },
 ]
+
+// The order they open in, and the order of a state's pieces, from the capital outward
+export const ART = { warm: 'sunrise', shape: 'pencil-ruler', speed: 'stopwatch', split: 'linked-rings', blue: 'donkey', red: 'elephant', mirror: 'butterfly', close: 'scales', voice: 'megaphone', quiet: 'mute', marathon: 'running-shoe', experts: 'graduate-cap', law: 'scroll-quill', ridge: 'mountain-road', tide: 'lighthouse', most: 'quill-ink', forty: 'greek-temple', gov: 'public-speaker', pack: 'suitcase', city: 'guitar', land: 'barn', dummy: 'jester-hat', deal: 'shaking-hands', first: 'salamander', veil: 'blindfold', gap: 'recycle', tie: 'bow-tie', mini: 'matryoshka-dolls', cube: 'cube', major: 'podium-winner', once: 'fountain-pen', golf: 'golf-flag', whole: 'corn', clock: 'hourglass', eye: 'weight-scale', ring: 'donut' }   // the picture on each one's medals
+export const STANDARD = 'warm shape speed split blue red mirror close voice quiet marathon experts'.split(' ').map(id => TWELVE.find(d => d.id === id))
 
 // West of the crest, by county line, and the 16 cities and counties that plan together as Hampton Roads
 const WEST = '51069 51840 51043 51187 51171 51139 51165 51660 51015 51790 51820 51091 51017 51163 51678 51530 51005 51580 51023 51045 51161 51770 51775 51121 51750 51071 51063 51155 51035 51640 51077 51197 51021 51173 51185 51027 51051 51167 51191 51520 51169 51105 51195 51720'.split(' ')
