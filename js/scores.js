@@ -218,23 +218,21 @@ export const polsbyPopper = (area, perimeter) => (4 * Math.PI * area) / perimete
 
 // people[district][county] = people of that county in that district.
 export function splitting(people) {
-  const flip = m => m[0].map((_, j) => m.map(row => row[j]));
-  const score = (rows, wholeOther) => {
-    // Pieces that are a whole district (or a whole county) are pooled, so they don't count as splits.
-    const totals = rows.map(sum), all = sum(totals);
-    return sum(rows.map((row, r) => {
-      let pooled = 0;
-      const pieces = row.map((x, c) => {
-        if (x > 0 && Math.abs(x - wholeOther[c]) < 15) { pooled += x; return 0; }
-        return x;
-      });
-      const parts = [pooled, ...pieces].map(x => (totals[r] > 0 ? x / totals[r] : 0));
-      return (totals[r] / all) * sum(parts.map(Math.sqrt));
-    }));
+  const D = people.length, C = people[0].length, byDistrict = new Float64Array(D), byCounty = new Float64Array(C);
+  for (let d = 0; d < D; d++) for (let c = 0; c < C; c++) { byDistrict[d] += people[d][c]; byCounty[c] += people[d][c]; }
+  // at: how many people one piece holds. totals and others: how many the whole row holds, and each whole column.
+  const score = (at, totals, others) => {
+    const all = sum(Array.from(totals)); let out = 0;
+    for (let r = 0; r < totals.length; r++) {
+      if (!(totals[r] > 0)) continue;
+      // Pieces that are a whole district (or a whole county) are pooled, so they don't count as splits.
+      let pooled = 0, roots = 0;
+      for (let o = 0; o < others.length; o++) { const x = at(r, o); if (!(x > 0)) continue; if (Math.abs(x - others[o]) < 15) pooled += x; else roots += Math.sqrt(x / totals[r]); }
+      out += totals[r] / all * (Math.sqrt(pooled / totals[r]) + roots);
+    }
+    return out;
   };
-  const byCounty = flip(people);
-  const districtTotals = people.map(sum), countyTotals = byCounty.map(sum);
-  return { county: score(byCounty, districtTotals), district: score(people, countyTotals) };
+  return { county: score((c, d) => people[d][c], byCounty, byDistrict), district: score((d, c) => people[d][c], byDistrict, byCounty) };
 }
 
 // How much of one map's district (or one community) stays together in another.

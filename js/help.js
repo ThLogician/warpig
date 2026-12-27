@@ -12,6 +12,10 @@ const KEYS = [
 export function keys() { dialog(`<h2>Shortcuts</h2>${S.set.keys ? '' : '<p class="warn">Single-key shortcuts are off. Settings, Controls turns them back on.</p>'}<div class="keys">${KEYS.map(([t, l]) => `<section><h3>${t}</h3>${l.map(([k, w]) => `<div><span>${K(k)}</span><span>${w}</span></div>`).join('')}</section>`).join('')}</div><p class="dim">On a Mac, use Command in place of Ctrl. Hold Shift with G or V to step back.</p><div class="row"><button data-x>Close</button></div>`) }
 // Newest first. go: what "Show Me" opens
 export const NEWS = [
+  ['2.0.1', 'December 27, 2026', [
+    ['Drawing is faster', 'After each stroke, WarPig works out only the districts it changed. You\u2019ll feel it most on a big map, like a State House, with the Rules Checker open.'],
+    ['Find Non-contiguous picks the right piece', 'When a district comes apart, the piece where most of its people live counts as the district, and the tool takes you to the others. A small piece made of many blocks could pass for the district before.'],
+  ]],
   ['2.0.0', 'December 26, 2026', [
     ['The campaign', 'Challenges open on a map of the country now, starting in Virginia. Every state is a puzzle with twelve pieces, one for each challenge. Any four pieces win its electoral votes and open the states next door, and 270 votes win the election. When all twelve pieces are bronze or better, the whole state turns bronze, and it keeps going from there.', 'campaign'],
     ['Ten new packs, with ribbons', 'Sixty challenges with a catch: the map upside down, whole counties only, the lights out, and seven more. Finish a pack and its ribbon is yours.', 'packs'],

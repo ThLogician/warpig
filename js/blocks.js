@@ -2,9 +2,8 @@
 import { locator, boxOf, GRID } from './shape.js'
 import { load } from './model.js'
 export function index(L, j, get, some) {
-  const n = j.per.length, first = new Int32Array(n), file = new Int32Array(n), order = [], starts = []; let at = 0
-  j.chunks.forEach((l, c) => { starts.push(at); for (const u of l) { file[u] = c; first[u] = at; at += j.per[u]; order.push(u) } }); starts.push(at)
-  const firsts = Int32Array.from(order, u => first[u]), of = g => { let a = 0, b = order.length - 1; while (a < b) { const m = a + b + 1 >> 1; firsts[m] <= g ? a = m : b = m - 1 } return order[a] }
+  const n = j.per.length, first = new Int32Array(n), file = new Int32Array(n), home = new Int32Array(j.n), of = g => home[g], starts = []; let at = 0   // of: the precinct a block is in
+  j.chunks.forEach((l, c) => { starts.push(at); for (const u of l) { file[u] = c; first[u] = at; home.fill(u, at, at += j.per[u]) } }); starts.push(at)
   const got = new Map(), busy = new Map(), box = j.box.map(b => b.map(v => v * GRID))
   const bk = {
     n: j.n, per: j.per, first, file, starts, of, box, places: j.places, chunks: j.chunks, got,

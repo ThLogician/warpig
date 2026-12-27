@@ -158,7 +158,13 @@ export function spot(g) {
   return [top[1], top[2]]
 }
 const given = new Map()
-export const set = (k, d) => { if (['names', 'towns', 'cnames', 'pins'].includes(k)) given.set(k, d ?? EMPTY); map.getSource(k)?.setData(d ?? EMPTY) }
+export const set = (k, d) => { if (['names', 'towns', 'cnames', 'pins'].includes(k)) given.set(k, d ?? EMPTY); had.delete(map.getSource(k)); map.getSource(k)?.setData(d ?? EMPTY) }
+// The same for shapes that come and go one at a time, each with an id nothing else has had. Only what's new since the last call is sent
+const had = new WeakMap()
+export function setChanged(k, l) {
+  const s = map.getSource(k), old = had.get(s), now = new Set(l.map(f => f.id)); if (!s) return; had.set(s, now); if (!old) return s.setData({ type: 'FeatureCollection', features: l })
+  const remove = [...old].filter(id => !now.has(id)), add = l.filter(f => !old.has(f.id)); if (remove.length || add.length) s.updateData({ remove, add })
+}
 // ---- custom layers: his own files and other maps, see-through, above everything he paints ----
 // l: the layers, top one first. Each has { id, geo, on, c, w, d, s, f, own }. Its shapes carry k: f a filled shape, l a line, p a landmark, t a label
 let held = []
