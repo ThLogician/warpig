@@ -12,6 +12,12 @@ const KEYS = [
 export function keys() { dialog(`<h2>Shortcuts</h2>${S.set.keys ? '' : '<p class="warn">Single-key shortcuts are off. Settings, Controls turns them back on.</p>'}<div class="keys">${KEYS.map(([t, l]) => `<section><h3>${t}</h3>${l.map(([k, w]) => `<div><span>${K(k)}</span><span>${w}</span></div>`).join('')}</section>`).join('')}</div><p class="dim">On a Mac, use Command in place of Ctrl. Hold Shift with G or V to step back.</p><div class="row"><button data-x>Close</button></div>`) }
 // Newest first. go: what "Show Me" opens
 export const NEWS = [
+  ['2.1.0', 'December 28, 2026', [
+    ['Split precincts keep your blocks', 'At the Precinct level, each district\u2019s part of a split precinct now paints like a precinct of its own, and so does the empty part. Paint a few blocks, go back to Precinct, and one tap fills in the rest without touching them. County and City still fill everything.'],
+    ['Things open faster', 'States, drawings and windows get ready while you\u2019re looking at something else, so most of them are there when you tap. The national map is up before the rest of WarPig has loaded.'],
+    ['A plainer campaign map', 'States and puzzle pieces are flat bronze, silver and gold now, to match the rest of WarPig. The medals are the same as ever.', 'campaign'],
+    ['Three fixes', 'When you come back to a drawing, today\u2019s map is counted by the same votes as yours, even if you\u2019ve shifted them. The Offline window no longer says \u201Cpartly\u201D for a state that has just finished saving. And blocks you colored in one drawing don\u2019t show up in the next.'],
+  ]],
   ['2.0.1', 'December 27, 2026', [
     ['Drawing is faster', 'After each stroke, WarPig works out only the districts it changed. You\u2019ll feel it most on a big map, like a State House, with the Rules Checker open.'],
     ['Find Non-contiguous picks the right piece', 'When a district comes apart, the piece where most of its people live counts as the district, and the tool takes you to the others. A small piece made of many blocks could pass for the district before.'],

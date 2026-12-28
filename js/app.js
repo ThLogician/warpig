@@ -14,7 +14,7 @@ let sm, draw, extra                                              // big parts lo
 // The last few errors, kept for a problem report. They stay on this computer
 const slip = t => { try { const l = JSON.parse(localStorage.warpigLog || '[]'); l.push(`${new Date().toLocaleString()}: ${String(t).slice(0, 300)}`); localStorage.warpigLog = JSON.stringify(l.slice(-12)) } catch { /* private window */ } }
 addEventListener('error', e => slip(`${e.message} (${(e.filename ?? '').split('/').pop()}:${e.lineno})`)); addEventListener('unhandledrejection', e => { if (!(e.reason instanceof Told)) slip(e.reason?.stack?.split('\n').slice(0, 3).join(' ') ?? e.reason) })
-const mapPart = async () => { sm ??= await import('./statemap.js'); await sm.setup(); return sm }
+const mapPart = async () => { const m = await import('./statemap.js'); await m.setup(); return sm = m }   // sm: only once it's ready for anything
 export const drawPart = async () => { draw ??= await import('./draw.js'); return draw }, drawing = () => draw
 addEventListener('renamed', () => paint())
 const extras = async () => { extra ??= await import('./extras.js'); return extra }
@@ -26,6 +26,7 @@ const H = $('hover'); let now = null, keys = {}
 export function hover(a, e, pin) {
   if (cards.typing()) { if (!a && e === 'force') cards.settle(); else if (!pin) return; else cards.settle() }
   if (H.classList.contains('pin') && !pin && a) return
+  if (a && !S.st) intend(a[0], pin ? 0 : 130); else if (!a) clearTimeout(intent)
   if (!a) { if (!pin && H.classList.contains('pin') && e !== 'force') return; H.hidden = true; H.className = ''; now = null; return }
   const key = a.join() + keys.shift, cty = county && S.st && a[0] === S.st && a[2] ? county.races[a[1]] : null; if (now !== key || pin) { H.innerHTML = cards.card(a, keys.shift, cty) + (pin ? `<div class="go">${S.st ? '' : '<button data-go class="go1">Open</button>'}<button data-no aria-label="Close">\u2715</button></div>` : `<em>${cty || S.st ? 'Shift to show votes' : 'Click to expand'}</em>`); now = key; H.dataset.a = a.join() }
   H.hidden = false; H.className = pin ? 'pin' : ''; place(e, pin)
@@ -46,8 +47,23 @@ export async function paint() {
   const words = (b, t) => { $(b).querySelector('.w').textContent = t; $(b).setAttribute('aria-label', t) }
   words('bCopy', S.draw ? 'Save' : S.edit ? 'Save' : chart ? 'Edit' : 'Copy'); words('bMargins', S.edit || S.draw ? 'Shift' : 'Margins'); words('bSettings', 'Settings'); words('bCompare', 'Compare')
   $('bName').hidden = !S.draw && !(chart && !b); $('kept').hidden = !S.draw; if (S.draw) return draw?.refresh()
-  side.results(); info(); S.st ? await stateLines() : await us.paint(); keep(); if (!story.told() || k === 'H') story.ensure().then(() => { if (me === turn && !S.draw) info() })
+  side.results(); info(); S.st ? await stateLines() : await us.paint(); keep(); if (!story.told() || k === 'H') story.ensure().then(() => { if (me === turn && !S.draw) info() }); if (!S.st) remember()
 }
+// ---- the home screen, kept as he leaves it ----
+// index.html shows it at once on his next visit, and WarPig takes its place as soon as it's running
+let pose = 0; const HOME = 'warpigHome', SHOWS = 'national seats flips pie ballot ev heldMap heldPie cycle specials date relief theme text look two open'.split(' '), same = () => JSON.stringify([S.k, S.year, S.src, S.margins, S.tones, S.dates, ...SHOWS.map(k => S.set[k])]),   // the settings that show on it
+  blob64 = b => new Promise(r => { const f = new FileReader; f.onload = () => r(f.result); f.readAsDataURL(b) })
+const remember = () => { clearTimeout(pose); pose = setTimeout(() => idly(async () => {
+  if (S.st || S.draw || $('was')) return; try {
+    if (S.edit || S.cmp || S.src !== 'past' || S.set.open !== 'us' || S.set.national !== 'totals') return localStorage.removeItem(HOME)
+    const s = same(), art = await us.portrait(), pic = art ? `<img id="usArt" alt="" src="${await blob64(art)}">` : ''; if (S.st || S.draw || S.edit || S.cmp || s !== same()) return
+    const m = $('us').cloneNode(true); m.querySelector('#gH').removeAttribute('d'); for (const e of [$('date'), $('date2')]) e.setAttribute('value', e.value)
+    localStorage[HOME] = JSON.stringify({ v: VERSION, w: innerWidth, h: innerHeight, n: SHOWS, s, c: art ? 'painted' : '', t: `${$('top').outerHTML}<main><section id="stage">${pic}${m.outerHTML.replace(/ d="[^"]*"/g, d => d.replace(/(\.\d)\d+/g, '$1'))}</section>${$('slide').outerHTML}${$('side').outerHTML}</main>` })
+  } catch { /* no room for it, or a private window */ }
+}), 1200) }
+addEventListener('resize', () => { if (!S.st) remember() })
+// The real one is ready underneath
+async function takeOver() { const w = $('was'); if (!w) return; const off = () => { w.remove(); remember() }; for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, off, { once: true, capture: true }); await Promise.race([Promise.all([story.ensure(), us.dressed()]), new Promise(r => setTimeout(r, 2500))]); requestAnimationFrame(off) }
 const ABOUT = { DC: 'Washington elects a delegate, who can\u2019t vote on final passage in the House. It has had three electoral votes since 1964.', PR: 'Puerto Rico elects a resident commissioner, who can\u2019t vote on final passage in the House. It has no vote for president.' }
 let atlas = null; const FOR = { P: 'president', S: 'the Senate', G: 'governor', H: 'the House' }
 function info() {
@@ -60,25 +76,25 @@ function info() {
     h += k !== 'H' && !county && l.length ? '<p class="dim">No county returns for this one.</p>' : ''; tail = (mapOf(st) && !b ? `<div class="mine"><p>These are the districts of your map “${esc(mapOf(st).name)}.”</p><button data-own="${mapOf(st).id}">Open This Drawing</button></div>` : '') + (S.drew?.st === st && S.drew.id !== mapOf(st)?.id ? resumeRow() : '')
   } else h = S.edit ? `<b>Editing results.</b> ${k === 'H' ? 'Open a state, or show districts, then ' : ''}${S.edit === 'margin' ? `${k === 'H' ? 'click a seat' : 'Click a state'} to give it to the selected party.` : `${k === 'H' ? 'click a seat' : 'Click a state'} to type each candidate\u2019s share.`} Ctrl + Z undoes.` : (chart?.m ? atlas ? atlas.row(chart) : (import('./atlas.js').then(m => { atlas = m; info() }), '') : chart ? `<div class="dim">Starts from the real ${chart.y} results for ${FOR[k]}.</div>` : '') + (S.drew ? resumeRow() : '')
   if (!S.edit && !b) h += story.chart(S.st) + (chart ? '' : story.specialsRow(S.st)); h += tail; if (k === 'H' && !chart && y < 1840 && !S.edit) h += '<p class="dim">For many races before 1840, only shares of the vote are on record.</p>'; box.innerHTML = h
-  const q = $('resume'); if (q) q.onclick = resume; const w = box.querySelector('[data-own]'); if (w) w.onclick = async () => startDraw({ map: await maps.one(w.dataset.own), kept: true }); const a = box.querySelector('[data-atlas]'); if (a) a.onclick = async () => (await import('./atlas.js')).choose(); if (S.st) $('toDraw').onclick = () => startDraw(); story.wire(box, S.st); story.wireSpecials(S.st)
+  const q = $('resume'); if (q) { q.onclick = resume; q.onpointerenter = q.onpointerdown = () => maps.one(S.drew?.id).then(m => m && readyFor(m.st, m)).catch(() => 0) } const w = box.querySelector('[data-own]'); if (w) w.onclick = async () => startDraw({ map: await maps.one(w.dataset.own), kept: true }); const a = box.querySelector('[data-atlas]'); if (a) a.onclick = async () => (await import('./atlas.js')).choose(); if (S.st) $('toDraw').onclick = () => startDraw(); story.wire(box, S.st); story.wireSpecials(S.st)
   for (const e of box.querySelectorAll('[data-race]')) e.onclick = () => { S.race = +e.dataset.race; shownLines = S.st; paint() }; for (const e of box.querySelectorAll('[data-whole]')) e.onclick = () => { const r = e.getBoundingClientRect(); S.edit ? edit([S.st, 0], { clientX: r.x, clientY: r.y }) : hover([S.st, 0], { clientX: r.x, clientY: r.y }, true) }
 }
 const agoText = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 2 ? 'just now' : m < 60 ? `${m} minutes ago` : m < 1440 ? `${Math.round(m / 60)} ${Math.round(m / 60) === 1 ? 'hour' : 'hours'} ago` : m < 2880 ? 'yesterday' : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) }
 const resumeRow = () => `<button id="resume">Pick up where you left off<small>${esc(S.drew.n)}, ${STATES[S.drew.st]}, ${agoText(S.drew.t)}</small></button>`
-export async function resume() { const m = S.drew && await maps.one(S.drew.id).catch(() => null); if (!m) { S.drew = null; keep(); await paint(); return say('That drawing was deleted') } hover(null, 'force'); if (S.st !== m.st) await go(m.st); await startDraw({ map: m, kept: true }); return true }
+export async function resume() { const m = S.drew && await maps.one(S.drew.id).catch(() => null); if (!m) { S.drew = null; keep(); await paint(); return say('That drawing was deleted') } hover(null, 'force'); await through(m.st); await startDraw({ map: m, kept: true }); return true }
 let shownLines = '', county = null   // county: the counties on screen, when the whole state decides a race
-async function stateLines() {
-  const st = S.st, { k, y } = shown(); if (k !== 'H' && !MORE[st]) return countyLines(st, k, y); county = null; const g = await us.lines(st).catch(() => null), list = races(st); if (S.st !== st) return
-  const m = await mapPart(), key = `${st}${congress(y)}${mapOf(st)?.t ?? ''}`; if (S.st !== st) return; m.lite(false)
+async function stateLines(st = S.st, still = () => S.st === st) {
+  const { k, y } = shown(); if (k !== 'H' && !MORE[st]) return countyLines(st, k, y, still); county = null; const g = await us.lines(st).catch(() => null), list = races(st); if (!still()) return
+  const m = await mapPart(), key = `${st}${congress(y)}${mapOf(st)?.t ?? ''}`; if (!still()) return; m.lite(false)
   if (shownLines !== key) {
-    const only = list.length === 1, all = await us.whole(st).catch(() => null) ?? (await us.counties(st))?.edge; if (S.st !== st || !all) return
+    const only = list.length === 1, all = await us.whole(st).catch(() => null) ?? (await us.counties(st))?.edge; if (!still() || !all) return
     // one race for the whole state, even if the file on hand has other lines inside it
     const f = only || !g ? [{ type: 'Feature', properties: { d: list[0]?.d ?? 0 }, geometry: g && g.features.length === 1 ? g.features[0].geometry : all }] : g.features.map(f => ({ ...f, id: undefined, properties: { d: f.properties.d } })), geo = { type: 'FeatureCollection', features: f }
-    m.set('area', geo); m.set('lines', geo); m.land(all); aim(m, all, st, !shownLines.startsWith(st))
-    m.names(MORE[st] ? [] : f.filter(x => x.properties.d >= 0).map(x => ({ t: String(only ? list[0].d || 'AL' : x.properties.d || 'AL'), at: m.spot(x.geometry), size: m.size(x.geometry) }))); shownLines = key
+    m.set('area', geo); m.land(all); aim(m, all, st, !shownLines.startsWith(st)); const label = () => m.names(MORE[st] ? [] : f.filter(x => x.properties.d >= 0).map(x => ({ t: String(only ? list[0].d || 'AL' : x.properties.d || 'AL'), at: m.spot(x.geometry), size: m.size(x.geometry) }))); shownLines = key
+    if (S.st) { m.names([]); requestAnimationFrame(() => setTimeout(() => { if (shownLines === key && !S.draw) label() })) } else label()   // the districts first, then their numbers
   }
   const fl = [], c = {}; for (const r of list) { m.paint(r.d, fill(r)); c[r.d] = 1; if (r.flip && S.set.flips) fl.push(r.d) } if (g && list.length !== 1) for (const f of g.features) if (!c[f.properties.d]) m.paint(f.properties.d, '#3a3b41')
-  stripes(m, fl); sharpen()
+  stripes(m, fl); if (S.st) sharpen()
 }
 // Frames the state when it opens, and again when its borders move: Virginia reached the Ohio River until 1863
 let framed = null; function aim(m, edge, st, first) { const b = [999, 999, -999, -999]; for (const p of edge.coordinates) for (const [x, y] of p[0]) { if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y } const far = framed && b.some((v, i) => Math.abs(v - framed[i]) > .25); framed = b; if (first) { m.fit(edge, st); m.ground(st) } else if (far) m.fit(edge, st, 600) }
@@ -89,16 +105,16 @@ const sheet = (all, st, d) => (all?.[st] ?? []).find(x => x.k === d)
 const countyRace = (st, k, y, x, f, name, i) => { const v = x?.v[f]; if (!v) return null; const total = v.reduce((a, b) => a + b, 0), c = x.c.map(([n, p], j) => [full(k, y, st, x.k, n, p), n, p, v[j]]).filter(q => q[3]).sort((a, b) => b[3] - a[3]); if (!c.length) return null; const m = c.length > 1 ? Math.max(.001, (c[0][3] - c[1][3]) / total * 100) : null; return { st, d: i, k, y, n: 1, total, c, t: {}, w: c[0][2], m: c.length > 1 && c[0][3] === c[1][3] ? 0 : m, only: m === null ? c[0][2] : null, who: c[0][1], full: c[0][0], name } }
 // Two candidates can share a last name (Virginia's Warners in 1996), so the party counts too
 const full = (k, y, st, d, n, p) => { const c = past(k, y, st).find(r => r.d === d)?.c.filter(q => q[1] === n) ?? []; return (c.find(q => q[2] === p) ?? c[0])?.[0] ?? n }
-async function countyLines(st, k, y) {
-  const list = races(st), race = list.find(r => r.d === (S.race ?? 0)) ?? list[0], cd = race?.d && k === 'P'; const b = against(), [g, v, o] = await Promise.all([us.counties(st, y), votesBy(k, y), b && b.k !== 'H' ? votesBy(b.k, b.y) : null]); if (S.st !== st || !g) return
-  const m = await mapPart(); if (S.st !== st) return; const x = cd ? null : sheet(v, st, race?.d ?? 0), was = o && (sheet(o, st, race?.d ?? 0) ?? sheet(o, st, 0)), n = g.geo.features.length, mine = race?.edited && !race.share || race?.edited, key = `${st}${k}${y}${x && !mine ? 'c' : ''}${cd ? race.d : ''}`, by = x && !mine
+async function countyLines(st, k, y, still) {
+  const list = races(st), race = list.find(r => r.d === (S.race ?? 0)) ?? list[0], cd = race?.d && k === 'P'; const b = against(), [g, v, o] = await Promise.all([us.counties(st, y), votesBy(k, y), b && b.k !== 'H' ? votesBy(b.k, b.y) : null]); if (!still() || !g) return
+  const m = await mapPart(); if (!still()) return; const x = cd ? null : sheet(v, st, race?.d ?? 0), was = o && (sheet(o, st, race?.d ?? 0) ?? sheet(o, st, 0)), n = g.geo.features.length, mine = race?.edited && !race.share || race?.edited, key = `${st}${k}${y}${x && !mine ? 'c' : ''}${cd ? race.d : ''}`, by = x && !mine
   county = by ? { races: g.geo.features.map((f, i) => { const r = countyRace(st, k, y, x, f.properties.d, g.names[f.properties.d] ?? f.properties.d, i); if (!r || !b) return r; const p = was && countyRace(st, b.k, b.y, was, f.properties.d, r.name, i); return p ? { ...moved(r, p), name: r.name } : { ...r, diff: true, m: 0, w: null, was: null } }) } : null
   if (county) { const w = {}; for (const r of county.races) if (r?.w) w[r.w] = (w[r.w] ?? 0) + 1; county.won = Object.entries(w).sort((a, b) => b[1] - a[1]).map(([p, n]) => `${n} ${p === 'D' || p === 'R' ? p : label(p)}`).join(', ')
     const got = county.races.reduce((n, r) => n + (r?.total ?? 0), 0); if (!b && race.total && got < .95 * race.total) county.gap = `County returns on record cover ${Math.floor(got / race.total * 100)}% of this vote.` }
   m.lite(by); if (shownLines !== key) {
-    const geo = by ? { type: 'FeatureCollection', features: g.geo.features.map((f, i) => ({ type: 'Feature', properties: { d: i }, geometry: f.geometry })) } : { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { d: 0 }, geometry: g.edge }] }; m.set('area', geo); m.set('lines', geo); m.land(g.edge); aim(m, g.edge, st, !shownLines.startsWith(st)); m.names([]); shownLines = key
+    const geo = by ? { type: 'FeatureCollection', features: g.geo.features.map((f, i) => ({ type: 'Feature', properties: { d: i }, geometry: f.geometry })) } : { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { d: 0 }, geometry: g.edge }] }; m.set('area', geo); m.land(g.edge); aim(m, g.edge, st, !shownLines.startsWith(st)); m.names([]); shownLines = key
   }
-  if (by) county.races.forEach((r, i) => m.paint(i, r ? fill(r) : '#3a3b41')); else m.paint(0, race ? fill(race) : '#3a3b41'); void n; stripes(m, []); blur(); if (!turning) info1()
+  if (by) county.races.forEach((r, i) => m.paint(i, r ? fill(r) : '#3a3b41')); else m.paint(0, race ? fill(race) : '#3a3b41'); void n; stripes(m, []); if (!S.st) return; blur(); if (!turning) info1()
 }
 let turning = false; const info1 = () => { turning = true; try { side.results(); info() } finally { turning = false } }
 // Close up, today's districts are drawn exactly, block by block, from the Census Bureau's own list
@@ -112,30 +128,52 @@ async function sharpen() {
   } catch { if (exact === k) exact = '' }   // offline: the light shapes stay
 }
 
+// ---- one step ahead of him ----
+// When nothing is happening, WarPig gets ready for what he'll most likely open next, out of sight. saver: he has asked the browser to go easy on data, or there's hardly any memory
+const saver = () => !!navigator.connection?.saveData || navigator.deviceMemory <= 2, idly = f => (window.requestIdleCallback ?? (g => setTimeout(g, 60)))(f, { timeout: 1500 }); let nextUp = 0
+// The map takes the longest to start, so it starts while the home screen is up: behind it, out of sight, with one state already in place. That's the state of his last drawing, or Virginia, until he points at another one
+let stood = '', meant = ''; const wings = v => { const s = $('state'); s.classList.toggle('wings', v); s.hidden = v && !sm?.map && !meant }   // wings: laid out at its full size, but not shown
+async function standBy(st) {
+  if (S.st || S.draw || stood === st && shownLines.startsWith(st) || !STATES[st] || saver() || !graphics()) return; meant = st; const still = () => !S.st && !S.draw && meant === st
+  try { wings(true); $('state').hidden = false; const m = await mapPart(); if (!still()) return; if (stood === '') { hooks(); m.look() } shownLines = stood = ''; await stateLines(st, still); if (still() && shownLines.startsWith(st)) stood = st } catch { stood = '' /* it's only a head start */ }
+}
+let intent = 0; const intend = (st, ms) => { clearTimeout(intent); if (st && st !== S.st && !saver()) intent = setTimeout(() => idly(() => S.st ? Promise.all([us.lines(st), us.whole(st)]).catch(() => 0) : standBy(st)), ms) }
+// He's looking at something that opens a drawing: get its state, the precincts and the map itself ready. m: a saved map, or { blank: 1 }
+export async function readyFor(st, m) {
+  if (saver() || S.draw || !st) return; try { if (!S.st) { clearTimeout(intent); await standBy(st) } const d = await drawPart(), still = () => !S.draw && (S.st ? S.st === st : stood === st); await d.ahead(st, still, m) } catch { /* it's only a head start */ }
+}
+// Every window's own part, one at a time, once there's nothing better to do. Then a tap only has to show it
+let stirred = 0; addEventListener('pointermove', () => { stirred = performance.now() }, { passive: true, capture: true })
+const calm = async () => { for (let i = 0; i < 12 && performance.now() - stirred < 130; i++) await new Promise(r => setTimeout(r, 90)); return new Promise(r => idly(r)) }   // not while the mouse is on the move, unless it goes on and on
+async function others() { if (saver()) return; await calm(); await game().then(g => g.prepare(calm)).catch(() => 0); for (const f of [() => import('./mymaps.js'), () => import('./prefs.js'), () => import('./help.js'), () => import('./law.js'), extras, () => import('./charts.js'), () => import('./words.js'), () => import('./offline.js'), () => import('./compare.js')]) { await calm(); await f().catch(() => 0) } }
+function lookAhead(ms = 450) { clearTimeout(nextUp); if (!S.st || S.draw || saver()) return; const st = S.st, still = () => S.st === st && !S.draw && !sm.flying() && !lean?.showing(); nextUp = setTimeout(() => idly(async () => { if (still()) try { await (await drawPart()).ahead(st, still) } catch { /* it's only a head start */ } }), ms) }
 // ---- opening and closing a state ----
 // State maps need 3D graphics. Without them he's told why, and stays on the national map, which needs none.
 let able; const graphics = () => able ??= (() => { try { const g = document.createElement('canvas').getContext('webgl2'); g?.getExtension('WEBGL_lose_context')?.loseContext(); return !!g } catch { return false } })()
 class Told extends Error {}   // he has already seen a message, so nothing else needs to say more
 addEventListener('unhandledrejection', e => { if (e.reason instanceof Told) e.preventDefault() })
 async function stay(why) {
-  S.st = null; document.body.classList.remove('instate'); $('us').style.display = ''; $('state').hidden = true; if (!closing) history.replaceState(null, '', home()); await paint()
+  S.st = null; document.body.classList.remove('instate'); $('us').style.display = ''; $('state').hidden = true; stood = ''; if (!closing) history.replaceState(null, '', home()); await paint()
   dialog(why ? `<h2>That state didn\u2019t open</h2><p>${esc(why)}</p><p>Check the connection, then try again.</p><div class="row"><button data-x>OK</button></div>` : '<h2>This browser can\u2019t open a state</h2><p>State maps draw real terrain, which needs 3D graphics (WebGL 2). This browser has them turned off or doesn\u2019t have them. The national map still works here.</p><p>On a Mac or PC, open Chrome\u2019s Settings, choose System, turn on \u201CUse graphics acceleration when available,\u201D then relaunch. On a Chromebook, restart it and install any update.</p><div class="row"><button data-x>OK</button></div>'); throw new Told()
 }
-export async function go(st) {
+// On the way to a drawing: the state's own screen would be gone before he saw it, so it isn't drawn. Unless the precincts aren't here yet, because then it's what he sees while they come
+export async function through(st) { if (S.st === st) return; const here = st && await Promise.race([import('./plan.js').then(p => p.land(st)).then(() => true, () => false), new Promise(r => setTimeout(r, 90, false))]); return go(st, here) }
+export async function go(st, on) {
   if (st && !graphics()) await stay()
   hover(null, 'force'); us.mark(); lean?.explore(false); blur(); if (S.draw) await leaveDraw(); const from = S.st; if (st) st = within(st, shown().y); sides(st); if (from !== st) { S.race = 0; county = null } S.st = st; note(null); $('view').hidden = true
-  document.body.classList.toggle('instate', !!st); $('us').style.display = st ? 'none' : ''; $('state').hidden = !st
-  if (st) { shownLines = ''; await during(mapPart()).catch(e => stay(/webgl/i.test(e.message) ? '' : e.message)); hooks(); sm.look(); if (!wired) { wired = true; sm.map.on('moveend', () => { sharpen(); address() }) } } else if (sm) { sm.stopFlight(); sm.set('extra'); sm.set('other'); if (sm.is3d()) sm.solid(false) }
+  document.body.classList.toggle('instate', !!st); $('us').style.display = st ? 'none' : ''; clearTimeout(intent); meant = ''; wings(!st)
+  if (st) { const set = stood === st; if (!set) shownLines = ''; stood = ''; await during(mapPart()).catch(e => stay(/webgl/i.test(e.message) ? '' : e.message)); hooks(); set ? sm.refit() : sm.look(); if (!wired) { wired = true; sm.map.on('moveend', () => { sharpen(); address() }) } } else if (sm) { sm.stopFlight(); sm.set('extra'); sm.set('other'); if (sm.is3d()) sm.solid(false) }
   // one step of history while a state is open, so the Back button or a back swipe closes it instead of leaving
   if (st && !from && !history.state?.in) { history.replaceState(null, '', home()); history.pushState({ in: 1 }, '', '#' + st) } else if (st) history.replaceState(history.state, '', '#' + st); else if (history.state?.in) { closing = true; history.back() } else history.replaceState(null, '', home())
-  try { await during(paint()) } catch (e) { if (!st || e instanceof Told) throw e; await stay(/fetch|network|json/i.test(e.message) ? `${STATES[st]} isn\u2019t on this computer yet, and it needs the internet the first time.` : e.message) }
+  if (on) return
+  try { await during(paint()); lookAhead() } catch (e) { if (!st || e instanceof Told) throw e; await stay(/fetch|network|json/i.test(e.message) ? `${STATES[st]} isn\u2019t on this computer yet, and it needs the internet the first time.` : e.message) }
 }
 function under(p) {   // which district is at this point: answered from the lines themselves, so it works in 3D too
   const f = sm.map.queryRenderedFeatures([p.x, p.y], { layers: sm.colored() })[0]; return f ? f.properties.d ?? f.id : null
 }
 export function hooks() {
   const at = p => { const r = $('map').getBoundingClientRect(); return { clientX: r.left + p.x, clientY: r.top + p.y } }, on = sm.on; for (const k in on) delete on[k]
-  sm.controls.drawing = false; $('map').className = ''; for (const k of ['units', 'pieces', 'blocks', 'city']) sm.see(k, false); for (const k of ['mesh', 'fine']) sm.edge(k, false); sm.fills(true)
+  sm.controls.drawing = false; $('map').className = ''; sm.unseen(); for (const k of ['blocks', 'city']) sm.see(k, false); for (const k of ['mesh', 'fine']) sm.edge(k, false); sm.fills(true)
   let was = null; const pick = d => { if (d === was) return; was = d; sm.map.setFilter('pick', ['==', ['get', 'd'], d ?? -1]) }, spot = d => shown().k === 'H' ? [S.st, d] : county ? [S.st, d, 1] : [S.st, S.race || null]
   on.hover = p => { if (leaning()) return lean.under(p); const d = under(p); pick(d); hover(d === null ? null : spot(d), at(p)) }; on.leave = () => { if (leaning()) return lean.away(); pick(null); hover(null) }
   on.tap = p => { if (leaning()) return lean.under(p); const d = under(p); pick(d); if (d === null) return hover(null, 'force'); if (S.edit) return edit([S.st, shown().k === 'H' ? d : S.race ?? 0], at(p)); if (sm.controls.kind !== 'mouse' && sm.controls.kind !== 'trackpad') hover(spot(d), at(p), true) }
@@ -162,8 +200,8 @@ export async function startEdit(kind) {
   if (S.src !== 'mine' || !S.chart) await start(); S.cmp = null; S.edit = kind; if (S.st && lean?.showing()) lean.explore(false); const t = tally(everyone()), [w] = Object.entries(t.by).map(([p, a]) => [p, a.reduce((x, y) => x + y, 0)]).sort((a, b) => b[1] - a[1])[0] ?? ['D']; S.pick = w; await paint(); if (!S.set.taught) { S.set.taught = 1; keep(); say(kind === 'margin' ? 'Click a seat to give it to the selected party. Click again for a smaller margin' : 'Click a seat to type each candidate\u2019s share') }
 }
 const done = () => { cards.settle(); S.edit = null; paint() }
-export async function startDraw(o) { if (!S.st) { const l = dialog(`<h2>Draw districts</h2><label>State<select id="w">${EVERY.map(([k, n]) => `<option value="${k}" ${k === 'VA' ? 'selected' : ''}>${n}</option>`).join('')}</select></label><div class="row"><button class="go1" id="k">Open</button><button data-x>Cancel</button></div>`); l.querySelector('#k').onclick = async () => { const s = l.querySelector('#w').value; l.close(); await go(s); startDraw(o) }; return } S.edit = null; S.cmp = null; hover(null, 'force'); lean?.explore(false); blur(); await (await during(drawPart())).start(S.st, o) }
-export async function leaveDraw(all, back) { await draw.stop(all); if (!back) history.replaceState(history.state, '', S.st ? '#' + S.st : home()); shownLines = ''; hooks(); await paint() }
+export async function startDraw(o) { const st = S.st; if (!st) { const l = dialog(`<h2>Draw districts</h2><label>State<select id="w">${EVERY.map(([k, n]) => `<option value="${k}" ${k === 'VA' ? 'selected' : ''}>${n}</option>`).join('')}</select></label><div class="row"><button class="go1" id="k">Open</button><button data-x>Cancel</button></div>`); l.querySelector('#k').onclick = async () => { const s = l.querySelector('#w').value; l.close(); await go(s); startDraw(o) }; return } S.edit = null; S.cmp = null; hover(null, 'force'); lean?.explore(false); blur(); const d = await during(drawPart()); if (S.st === st) await d.start(st, o) }   // unless he has gone somewhere else by now
+export async function leaveDraw(all, back, on) { await draw.stop(all); if (!back) history.replaceState(history.state, '', S.st ? '#' + S.st : home()); shownLines = ''; hooks(); if (on) return; await paint(); lookAhead() }
 const home = () => location.pathname + location.search
 // The address keeps the office, the election, the place and the view, so a copied link opens on the same map
 let noting; export function address(now) {
@@ -194,7 +232,7 @@ addEventListener('popstate', async () => {
   if (S.draw) { await leaveDraw(false, true); history.pushState({ in: 1 }, '', '#' + S.st) } else if (S.st) go(null)
 })
 menuButton($('bKind'), () => ORDER.map(k => ({ t: OFFICE[k], s: `${yearsOf(k)[0]} to ${last(k)}`, on: S.k === k, go: () => kind(k) })), () => kind(ORDER[(ORDER.indexOf(S.k) + 1) % 4]))
-menuButton($('bLevel'), () => [{ t: 'United States', on: !S.st, go: () => go(null) }, { t: 'Virginia', on: S.st === 'VA', go: () => go('VA') }, ...EVERY.filter(([k]) => k !== 'VA').map(([k, n], i) => ({ t: n, cut: !i, on: S.st === k, go: () => go(k) }))], () => S.draw || go(S.st ? null : 'VA'))
+menuButton($('bLevel'), () => [{ t: 'United States', on: !S.st, go: () => go(null) }, { t: 'Virginia', on: S.st === 'VA', go: () => go('VA'), near: () => intend('VA', 110) }, ...EVERY.filter(([k]) => k !== 'VA').map(([k, n], i) => ({ t: n, cut: !i, on: S.st === k, go: () => go(k), near: () => intend(k, 110) }))], () => S.draw || go(S.st ? null : 'VA'))
 menuButton($('bYear'), () => S.draw ? draw.voteMenu() : [...yearsOf()].reverse().map(y => ({ t: y, on: shown().y === y, cut: S.k === 'H' && y === 1974, go: () => year(y) })), () => { if (S.draw) return; const l = yearsOf(), i = l.indexOf(S.year); year(i > 0 ? l[i - 1] : l.at(-1)) })
 // Past Elections, his own results maps, and his drawings
 let mine = []; export const fetchMine = () => charts.all().then(l => { mine = l }).catch(() => 0); fetchMine(); addEventListener('elsewhere', fetchMine)
@@ -326,7 +364,7 @@ async function openShapes(all) {
   const l = await (await import('./layerfile.js')).open(all), x = l.find(x => x.geo?.features.length) ?? l.find(x => x.text !== undefined); if (!x) throw Error('There are no shapes in it.')
   await openMap(await (await drawPart()).read(x.text ?? '', x.geo ?? null, x.name + '.zip'), all[0].name)
 }
-async function openMap(m, name) { if (S.st !== m.st) await go(m.st); await startDraw({ map: m, keep: true }); if (m.message) dialog(`<h2>Opened ${esc(name)}</h2><p>${esc(m.message)}</p><div class="row"><button data-x>OK</button></div>`) }
+async function openMap(m, name) { await through(m.st); await startDraw({ map: m, keep: true }); if (m.message) dialog(`<h2>Opened ${esc(name)}</h2><p>${esc(m.message)}</p><div class="row"><button data-x>OK</button></div>`) }
 const unread = e => dialog(`<h2>That file didn\u2019t open</h2><p>${esc(e.message)}</p><p class="dim">WarPig opens Precinct Assignment and District Shapes files from Dave\u2019s, saved maps from JacksonJude\u2019s site, Districtr files, zipped shapefiles, KML, and its own backups.</p><div class="row"><button data-x>OK</button></div>`), guard = f => async () => { try { await f() } catch (e) { unread(e) } }
 export async function openFile(f, rest = []) {
   const all = [f, ...rest]; try {
@@ -369,10 +407,10 @@ export function credits() {
   dialog(`<h2>Credits and sources</h2><p>Precincts, people and votes: Dave\u2019s Redistricting (<a href="https://github.com/dra2020/vtd_data" target="_blank" rel="noopener">vtd_data</a>, CC BY-SA 4.0), with data from VEST, Redistricting Data Hub, Steve Gerontakis with John Mifflin (2008), and Ryne Rohla/Decision Desk HQ (2012). The prepared state files here carry the same license and are never for sale. Votes from 2022 to 2024: this data was obtained from the <a href="https://redistrictingdatahub.org" target="_blank" rel="noopener">Redistricting Data Hub</a>, and its own terms apply. November 2026 votes by precinct: state and county election offices, by way of <a href="https://github.com/openelections" target="_blank" rel="noopener">OpenElections</a>, <a href="https://github.com/MEDSL/2026-elections-official" target="_blank" rel="noopener">MIT Election Data and Science Lab</a> and, for Georgia, North Carolina, Ohio, Tennessee and Virginia, <a href="https://github.com/Tenjin25" target="_blank" rel="noopener">Tenjin25\u2019s precinct maps</a>. They\u2019re fitted to Dave\u2019s precincts, and where no count could be matched, WarPig\u2019s own estimate stands in. Scoring formulas: dra-analytics (MIT).</p><p>President, Senate and governor results, county returns, and the House before 1976: adapted from <a href="https://github.com/zachzc3/politics" target="_blank" rel="noopener">zachzc3/politics</a>, which gathers them from Carlos Algara and Sharif Amlani (CC0), MIT Election Data and Science Lab (CC0), Bernard Tamas (CC0), Mapping Early American Elections (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), A New Nation Votes and Wikipedia (CC BY-SA 4.0), with third-party totals from Wikipedia. Counties as they once were: Newberry Library, Atlas of Historical County Boundaries. Special elections: <a href="https://github.com/fivethirtyeight/election-results" target="_blank" rel="noopener">FiveThirtyEight</a> (CC BY 4.0) and Early Returns. Members of Congress: <a href="https://github.com/unitedstates/congress-legislators" target="_blank" rel="noopener">congress-legislators</a> (CC0).</p><p>House results from 1976 to 2024: MIT Election Data and Science Lab, with a few slips corrected. 2026: <a href="https://earlyreturns.vikramrai.com" target="_blank" rel="noopener">Early Returns</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>), from Wikipedia\u2019s state pages and state election offices, as of December 23, 2026, checked against the states\u2019 own counts. Past district lines: Jeffrey B. Lewis, Brandon DeVine, Lincoln Pitcher and Kenneth C. Martis, UCLA. Census blocks, population, today\u2019s district lines and state shapes: US Census Bureau. Streets and buildings: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL), served by <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> in the <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> format. If it doesn\u2019t answer: main roads from the US Census Bureau. Terrain: <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">Mapterhorn</a>, US Geological Survey. If it doesn\u2019t answer: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles on AWS</a>, by Tilezen, courtesy of the US Geological Survey. Satellite photos: USGS The National Map. Education and income: US Census Bureau, American Community Survey, 2020 to 2024. Tribal lands: US Census Bureau. Map engine: MapLibre (BSD-3). Type: Cabin, Roboto, a trimmed Bree Serif renamed WarPig Head, and ten more for the map looks (OFL). Pictures on the medals: <a href="https://game-icons.net" target="_blank" rel="noopener">Game-icons.net</a>, by Lorc, Delapouite, Skoll, Sbed and Caro Asercion (CC BY 3.0). Place marks: Maki by Mapbox (public domain). Icons: Lucide (ISC).</p><div class="row"><button data-x>Close</button></div>`)
 }
 if ('serviceWorker' in navigator && !location.search.includes('nosw')) navigator.serviceWorker.register('sw.js').then(r => {
-  const first = !navigator.serviceWorker.controller, ready = w => { if (first || !navigator.serviceWorker.controller) return; const b = $('fresh'); b.hidden = false; b.onclick = () => { b.hidden = true; w.postMessage('go') } }
+  const first = !navigator.serviceWorker.controller, ready = w => { if (first || !navigator.serviceWorker.controller) return; const b = $('fresh'); b.hidden = false; b.onclick = () => { b.hidden = true; navigator.serviceWorker.controller?.postMessage('halt'); w.postMessage('go') } }
   if (r.waiting) ready(r.waiting); r.addEventListener('updatefound', () => { const w = r.installing; w.addEventListener('statechange', () => { if (w.state === 'installed') ready(w) }) })
   let done = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (first || done) return; done = true; location.reload() })
-  navigator.serviceWorker.ready.then(q => setTimeout(() => { q.active?.postMessage('fill'); if (S.set.whole !== VERSION) setTimeout(() => import('./offline.js').then(m => m.mend()).then(() => { S.set.whole = VERSION; keep() }).catch(() => 0), 15000) }, 4000)); setInterval(() => r.update().catch(() => 0), 36e5 * 6)
+  navigator.serviceWorker.ready.then(q => setTimeout(() => { q.active?.postMessage(saver() ? 'fill' : 'fill more'); if (S.set.whole !== VERSION) setTimeout(() => import('./offline.js').then(m => m.mend()).then(() => { S.set.whole = VERSION; keep() }).catch(() => 0), 15000) }, 4000)); setInterval(() => r.update().catch(() => 0), 36e5 * 6)
 }).catch(() => 0)
 navigator.storage?.persist?.().catch(() => 0)
 
@@ -428,13 +466,13 @@ async function opening() {
   const o = S.set.open; if (location.search.includes('test')) return false; if (o === 'last' && S.drew) return resume().catch(() => false); if (o === 'va' || o === 'new') { await go('VA'); if (o === 'new') startDraw(); return true } return false
 }
 async function begin() {
-  dress(); await ready; await us.setup({ hover, tap: (a, e) => { const { k } = shown(), top = k !== 'H' || S.set.national === 'totals'; if (S.edit && (k !== 'H' || a[1] !== null)) return edit(a, e); if (e.pointerType === 'mouse' || top && e.pointerType === '') go(a[0]); else hover(a, e, true) } })
+  dress(); await ready; await us.setup({ hover, near: st => intend(st, 0), tap: (a, e) => { const { k } = shown(), top = k !== 'H' || S.set.national === 'totals'; if (S.edit && (k !== 'H' || a[1] !== null)) return edit(a, e); if (e.pointerType === 'mouse' || top && e.pointerType === '') go(a[0]); else hover(a, e, true) } })
   const link = () => openHash().catch(e => { if (e instanceof Told) return true; dialog(`<h2>That link didn\u2019t open</h2><p>${esc(e.message)}</p><div class="row"><button data-x>OK</button></div>`) })
   tick(); const plain = !location.hash, met = S.set.met; if (!await comeBack().catch(() => false) && !await link() && !(plain && await opening())) await paint(); addEventListener('hashchange', link)
-  document.body.dataset.ready = 1; setTimeout(() => $('boot')?.remove(), 400); if (location.search.includes('test')) S.seen = VERSION; else if (plain && !met) { S.seen = VERSION; welcome() } else if (S.seen !== VERSION) import('./help.js').then(h => h.news(S.seen)); setTimeout(() => import('./backup.js').then(b => b.begin()).catch(() => 0), 3000)
+  document.body.dataset.ready = 1; takeOver(); setTimeout(() => $('boot')?.remove(), 400); if (location.search.includes('test')) S.seen = VERSION; else if (plain && !met) { S.seen = VERSION; welcome() } else if (S.seen !== VERSION) import('./help.js').then(h => h.news(S.seen)); setTimeout(() => import('./backup.js').then(b => b.begin()).catch(() => 0), 3000)
   if (play.secret.length || play.days.length) setTimeout(async () => { const first = !play.see.v; if (first) play.see.v = 2; (await import('./badges.js')).check({ type: 'open' }, first); keepPlay() }, 2500)   // the first time in 2.0, what his old medals already earn is added without a parade
   addEventListener('flown', async () => (await import('./badges.js')).check({ type: 'fly' })); addEventListener('peak', async () => (await import('./badges.js')).check({ type: 'peak' }))
-  setTimeout(() => { import('./statemap.js').catch(() => 0) }, 1500)   // warm up, so the first state opens at once
+  setTimeout(() => calm().then(async () => { const m = S.drew && await maps.one(S.drew.id).catch(() => null); m ? await readyFor(m.st, m) : await standBy('VA'); if (!S.st) await drawPart().catch(() => 0); others() }), 350)
   if ('launchQueue' in window) launchQueue.setConsumer(async p => { if (p.files?.length) openFile(await p.files[0].getFile()) })
 }
 begin()   // not awaited here, because the drawing part loads this file too

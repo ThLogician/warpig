@@ -1,7 +1,7 @@
 // My Maps, laid out like Dave's: pictures, labels, notes, search, sorting, and doing something to several at once. Also templates.
 import { S, STATES, maps, bits, keep } from './model.js'
 import { $, esc, dialog, say, save } from './ui.js'
-import { go, startDraw, prefs, drawing } from './app.js'
+import { go, through, startDraw, prefs, drawing, readyFor } from './app.js'
 import { voteName } from './plan.js'
 const TYPE = { congress: 'Congress', upper: 'State Senate', lower: 'State House', other: 'Other' }, when = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }), fresh = () => Math.random().toString(36).slice(2, 9)
 let list = [], picked = new Set(), find = '', pics = new Map(), D
@@ -19,6 +19,7 @@ export async function library() {
   D.oninput = e => { if (e.target.id === 'mf') { find = e.target.value; body() } }
   D.onchange = e => { const t = e.target; if (t.dataset.pick) { t.checked ? picked.add(t.dataset.pick) : picked.delete(t.dataset.pick); body() } else if ('all' in t.dataset) { for (const m of shown()) t.checked ? picked.add(m.id) : picked.delete(m.id); body() } }
   D.firstChild.onclick = e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset, m = list.find(x => x.id === (d.o ?? d.more)); if (d.o) openMap(m); else if (d.more) pop(b, more(m)); else if (d.label) { find = d.label; D.querySelector('#mf').value = find; body() } else if (d.by) { const [by, way] = (S.set.maps ?? 'updated,1').split(','); S.set.maps = `${d.by},${by === d.by ? -way : 1}`; keep(); body() } else if (d.a) ACT[d.a](b) }
+  let soon; const near = e => { const id = e.target.closest?.('[data-o]')?.dataset.o; clearTimeout(soon); if (id) soon = setTimeout(() => { const m = list.find(x => x.id === id); if (m && D.open) readyFor(m.st, m) }, e.type === 'pointerdown' ? 0 : 120) }; for (const t of ['pointerover', 'pointerdown', 'focusin']) D.firstChild.addEventListener(t, near)   // the map he's pointing at gets ready
   for (const m of list) if (!pics.has(m.id)) { const b = await bits.get('pic|' + m.id).catch(() => null); if (!b) continue; pics.set(m.id, URL.createObjectURL(b)); const at = D.querySelector(`[data-m="${m.id}"] .pic button`); if (at) at.innerHTML = `<img src="${pics.get(m.id)}" alt="">` }
 }
 // One window turns into another without closing in between, so the first one's closing can't be taken for the second's
@@ -31,7 +32,7 @@ function pop(b, rows) {
   e.onclick = v => { v.stopPropagation(); const i = v.target.closest('button')?.dataset.i; if (i === undefined) return; off(); rows[i].go() }; e.onkeydown = v => { const l = [...e.children], at = l.indexOf(document.activeElement), to = { ArrowDown: 1, ArrowUp: -1 }[v.key]; if (to) { v.preventDefault(); l[(at + to + l.length) % l.length].focus() } if (v.key === 'Escape') { v.preventDefault(); v.stopPropagation(); off(); b.focus() } }
 }
 const chosen = () => list.filter(m => picked.has(m.id)), alike = () => { const l = chosen(); return l.length > 1 && l.length < 6 && l.every(m => m.st === l[0].st) }, again = () => { list = []; return library() }
-async function openMap(m) { D.close(); if (S.st !== m.st) await go(m.st); return startDraw({ map: m, kept: true }) }
+async function openMap(m) { D.close(); await through(m.st); return startDraw({ map: m, kept: true }) }
 async function wipe(l) { for (const m of l) { await maps.del(m.id); bits.del('pic|' + m.id).catch(() => 0); picked.delete(m.id); if (pics.has(m.id)) { URL.revokeObjectURL(pics.get(m.id)); pics.delete(m.id) } if (S.drew?.id === m.id) { S.drew = null; keep() } } (await import('./atlas.js')).forget(l[0]?.id) }
 const fileOf = async l => save(l.length === 1 ? `${l[0].name}.json` : `WarPig maps ${new Date().toLocaleDateString('en-CA')}.json`, JSON.stringify({ app: 'warpig', version: 1, saved: new Date().toISOString(), maps: l, ...(l.some(m => m.tops?.length) ? { layers: await (await import('./layerfile.js')).shelf.pack(l) } : {}) }), 'application/json')
 const ACT = {

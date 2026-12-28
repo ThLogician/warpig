@@ -7,8 +7,8 @@ import { way, fetchMore, money } from './shade.js'
 import * as dr from './draw.js'
 const LEVELS = [['district', 'Current District'], ['state', 'Whole State'], ['county', 'County under the pointer'], ['unit', 'Precinct under the pointer'], ['block', 'Block under the pointer']]
 export const PARTS = { off: 'Off ideal', shape: 'Shape scores and counties split', pvi: 'PVI', votes: 'Votes', vap: 'Voting-age people', land: 'The land', all: 'Everyone', cvap: 'Citizens of voting age', life: 'Education, income and density' }
-let seen = -1, block = -1
-export const forget = () => { seen = -1; block = -1 }, panes = () => S.set.panes.split(',').filter(k => LEVELS.some(l => l[0] === k)).slice(0, 2), watching = k => panes().includes(k)
+let seen = -1, block = -1, part   // part: the district of the piece under the pointer, where a precinct is split
+export const forget = () => { seen = -1; block = -1; part = undefined }, panes = () => S.set.panes.split(',').filter(k => LEVELS.some(l => l[0] === k)).slice(0, 2), watching = k => panes().includes(k)
 // Which parts show, and in what order. A part added in a later version shows up at the end.
 export function chosen() { const [on, off] = [0, 1].map(i => (S.set.det.split('|')[i] ?? '').split(',').filter(k => PARTS[k])); return { on: [...on, ...Object.keys(PARTS).filter(k => !on.includes(k) && !off.includes(k))], off } }
 // One census block, and its share of its precinct's votes
@@ -20,6 +20,7 @@ function about(lv) {   // who and what one panel is about: its name, its totals,
   if (lv === 'state') return { add: sum(all), head: STATES[L.st], l: [...Array(L.n).keys()], x: P.t.reduce((a, b) => ({ pop: a.pop + b.pop, dem: a.dem + b.dem, rep: a.rep + b.rep, all: a.all + b.all, vap: a.vap.map((v, i) => v + b.vap[i]), tot: a.tot.map((v, i) => v + b.tot[i]) })) }
   if (lv === 'block' && block >= 0) { const q = pieceOf(block); if (q) { const [vd, vr, vt] = votesOf(L, P.vote, P.shift), place = q.t.place[block - q.t.first]; return { add: a => a[q.u] * q.w, head: esc(dr.blockName(block)), l: [q.u], x: { pop: q.v[0], dem: vd[q.u] * q.w, rep: vr[q.u] * q.w, all: vt[q.u] * q.w, vap: q.v.slice(7), tot: q.v.slice(0, 7) }, own: `<tr><td>Census number<td class="long">${L.bk.id(block)}</tr>${place ? `<tr><td>Place<td>${esc(L.bk.places[place - 1].replace('~', ''))}</tr>` : ''}<tr><td>District<td>${esc(dr.title(P.of(q.u, block)))}</tr>` } } }
   if (lv === 'district' || lv === 'block' || seen < 0) { const l = []; for (let i = 0; i < L.n; i++) if (P.d[i] === into) l.push(i); return { add: a => P.sum(a, into), head: `District ${esc(dr.title(into))}`, l, x: P.t[into], k: into } }
+  const q = lv === 'unit' && part !== undefined ? dr.partOf(seen, null, part) : null; if (q?.n) { const [vd, vr, vt] = votesOf(L, P.vote, P.shift), i = seen; return { add: a => a[i] * q.w, head: `Part of ${esc(dr.name(i))}`, l: [i], x: { pop: q.v[0], dem: vd[i] * q.w, rep: vr[i] * q.w, all: vt[i] * q.w, vap: q.v.slice(7), tot: q.v.slice(0, 7) }, own: row('District', esc(dr.title(q.k))) + row('Blocks', `${num(q.n)} of ${num(q.of)}`) } }
   const l = lv === 'county' ? L.byCounty[u.county[seen]] : [seen], [vd, vr, vt] = votesOf(L, P.vote, P.shift), s = a => l.reduce((n, i) => n + a[i], 0)
   return { add: sum(l), head: esc(lv === 'county' ? u.counties[u.county[seen]] : dr.name(seen)), l, x: { pop: s(u.pop[0]), dem: s(vd), rep: s(vr), all: s(vt), vap: u.vap.map(s), tot: u.pop.map(s) } }
 }
@@ -42,13 +43,14 @@ const MAKE = {   // each part: rows for the table at the top, or a section of it
   },
 }
 function pane(lv, i, of) {
-  const a = about(lv), parts = chosen().on.map(k => MAKE[k]?.(a)).filter(Boolean); let out = `<table>${row('People', num(a.x.pop))}${a.own ?? ''}`, open = true
+  const a = about(lv), parts = (short ? chosen().on.slice(0, 4) : chosen().on).map(k => MAKE[k]?.(a)).filter(Boolean); let out = `<table>${row('People', num(a.x.pop))}${a.own ?? ''}`, open = true
   for (const p of parts) { if (p.rows) { if (!open) { out += '<table>'; open = true } out += p.rows } else { if (open) { out += '</table>'; open = false } out += `<h3>${p.h}</h3>${p.html}` } } if (open) out += '</table>'
   return `<section><div class="lvl"><select data-lv="${i}" aria-label="${i ? 'Second panel shows' : 'Details for'}">${LEVELS.map(([v, t]) => `<option value="${v}" ${v === lv ? 'selected' : ''}>${t}</option>`).join('')}</select>${i ? `<button data-less aria-label="Close the second panel" title="Close the second panel">${icon('close')}</button>` : `<button data-parts aria-label="Choose what Details shows" title="Choose what shows here">${icon('settings')}</button>`}</div><h2>${a.head}</h2>${out}</section>${i === of - 1 && of < 2 ? '<button class="more2" data-more>Add a Second Panel</button>' : ''}`
 }
+let short = false; export const brief = v => { if (short !== v) { short = v; if (!v) info() } }   // while a map opens, only the parts at the top are worked out
 let wrote = '', mine = null   // the panel as it was last written, and its first part, which is gone if anything else has written there since
 export function info() { const el = $('info'); if (!dr.P || !el) return; const l = panes(); if (!l.length) l.push('district'); const h = l.map((lv, i) => pane(lv, i, l.length)).join(''); if (h === wrote && mine && el.firstChild === mine) return; el.innerHTML = wrote = h; mine = el.firstChild }
-export function see(i, g) { seen = i; block = g; if (panes().some(k => k !== 'district' && k !== 'state')) info() }
+export function see(i, g, k) { seen = i; block = g; part = k; if (panes().some(k => k !== 'district' && k !== 'state')) info() }
 const set = l => { S.set.panes = l.join(); keep(); info() }
 $('info').addEventListener('change', e => { const i = e.target.dataset.lv; if (i === undefined || !dr.P) return; const l = panes(); l[+i] = e.target.value; set(l) })
 $('info').addEventListener('click', e => { if (!dr.P) return; const b = e.target.closest('button'); if (!b) return; if ('more' in b.dataset) { const l = panes(); set([l[0], l[0] === 'unit' ? 'county' : 'unit']); $('info').querySelectorAll('section')[1]?.scrollIntoView({ block: 'nearest' }) } else if ('less' in b.dataset) set(panes().slice(0, 1)); else if ('parts' in b.dataset) pick() })

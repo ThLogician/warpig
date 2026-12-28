@@ -3,17 +3,20 @@ import { S, STATES, maps, play, keepPlay, today, mapId } from './model.js'
 import { $, esc, dialog, say } from './ui.js'
 import { STANDARD, PACKS, list, few } from './course.js'
 import { find, levels, start, picture, card, daily, rec, strokes, clockText, words, uses, base, paintWith, rungs, bright, NAME } from './play.js'
+import { readyFor } from './app.js'
 import { ALL, EVERY, WIN, VOTES, PACK_AT, count, metal, won, votes, reached, passes, shut, packOpen, packCount, ribbon, ribbons } from './road.js'
-import { view as campaign, mount, mountState, puzzle, standing, ask, why, nextLook, snap, LOCK } from './campaign.js'
+import { view as campaign, mount, mountState, puzzle, standing, ask, why, nextLook, snap, pictures, LOCK } from './campaign.js'
 import { GROUPS, tile, level, total, detail, nearest, listed, check } from './badges.js'
 import { LOOKS, LOOK, open as opened, wear, toward } from './looks.js'
 import { TWISTS, RIBBON } from './twists.js'
-import { coinHTML } from './mint.js'
+import { coinHTML, stock } from './mint.js'
 import { SEATS, BLEND } from './goals.js'
 
 let tab = 'campaign', st = 'VA', from = null, kind = ''
 const box = $('play'), Cap = t => t[0].toUpperCase() + t.slice(1), many = (n, one, more = one + 's') => `${n} ${n === 1 ? one : more}`
 export async function open(t, key) { await levels(); if (typeof t === 'string') tab = t; if (key && /^[A-Z]{2}\./.test(key)) st = key.slice(0, 2); else if (S.st && !key && STATES[S.st]) st = S.st; from = document.activeElement; box.hidden = false; show(); if (key) box.querySelector(`[data-c="${key}"]`)?.scrollIntoView({ block: 'center' }) }
+// In a quiet moment, long before he opens it: the levels, the puzzles, and every medal these tabs would show. rest: waits for the next quiet moment
+export async function prepare(rest) { await Promise.all([levels(), pictures()]); if (S.st && STATES[S.st] && box.hidden) st = S.st; let h = ''; for (const k of ['states', 'today', 'packs', 'awards']) { await rest(); h += VIEW[k]() } await rest(); await stock(h); for (const l of LOOKS) { await rest(); new Image().src = shot(l) } }
 export function shutScreen() { if (box.hidden) return false; box.hidden = true; box.textContent = ''; from?.focus?.(); return true }
 const dots = m => `<span class="dots" aria-hidden="true">${Array.from({ length: bright() ? 4 : 3 }, (_, i) => `<i class="d${i + 1} ${m > i ? 'm' + (i + 1) : ''}"></i>`).join('')}</span>`
 const row = (key, where) => {
@@ -47,7 +50,7 @@ const VIEW = {
   },
   looks() {
     const flat = !S.set.topo && !S.set.streets && !S.set.sat, l = [...LOOKS].sort((a, b) => !a.id ? -1 : !b.id ? 1 : opened(b) - opened(a) || dist(a) - dist(b))
-    return `<div class="lk1"><p class="dim">A look paints the whole map: the districts, their borders, the water and the lettering. The parties keep their own colors.</p>${flat || !LOOK().live ? '' : '<p>Looks show on the Plain background, and yours is set to something else. <button data-plain>Switch to Plain</button></p>'}</div><div class="gallery big">${l.map(l => { const o = opened(l), on = (S.set.look || '') === l.id, [a, b, t] = toward(l); return `<button data-look="${l.id}" class="${o ? '' : 'no'}" aria-pressed="${on}"><span class="swt"><canvas data-sw="${l.id}" width="600" height="340"></canvas>${o ? '' : LOCK}</span><b>${esc(l.name)}</b><small>${esc(l.say)}</small>${on ? '<em>In use</em>' : o ? '<em class="dim">Tap to use</em>' : `<em class="dim">${esc(t)}</em><span class="pro"><i style="width:${Math.min(100, a / b * 100)}%"></i></span>`}</button>` }).join('')}</div>`
+    return `<div class="lk1"><p class="dim">A look paints the whole map: the districts, their borders, the water and the lettering. The parties keep their own colors.</p>${flat || !LOOK().live ? '' : '<p>Looks show on the Plain background, and yours is set to something else. <button data-plain>Switch to Plain</button></p>'}</div><div class="gallery big">${l.map(l => { const o = opened(l), on = (S.set.look || '') === l.id, [a, b, t] = toward(l); return `<button data-look="${l.id}" class="${o ? '' : 'no'}" aria-pressed="${on}"><span class="swt"><img data-sw="${l.id}" src="${shot(l)}" width="600" height="340" alt="" decoding="sync">${o ? '' : LOCK}</span><b>${esc(l.name)}</b><small>${esc(l.say)}</small>${on ? '<em>In use</em>' : o ? '<em class="dim">Tap to use</em>' : `<em class="dim">${esc(t)}</em><span class="pro"><i style="width:${Math.min(100, a / b * 100)}%"></i></span>`}</button>` }).join('')}</div>`
   },
 }
 // This month's daily challenges, each day in the metal he won
@@ -55,6 +58,7 @@ const month = run => {
   const t = new Date(), y = t.getFullYear(), m = t.getMonth(), first = new Date(y, m, 1).getDay(), n = new Date(y, m + 1, 0).getDate(), d = i => today(new Date(y, m, i)), won1 = Array.from({ length: n }, (_, i) => play.daily[d(i + 1)] ?? 0), k = won1.filter(Boolean).length
   return `<div class="month"><div><h3>${t.toLocaleDateString(undefined, { month: 'long' })}</h3><p class="dim">${k ? `${many(k, 'daily challenge')} done${run > 1 ? `, ${run} days in a row` : ''}.` : 'A new challenge every day. Each one you finish goes on the calendar.'}</p></div><div class="days">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<b>${x}</b>`).join('')}${'<i></i>'.repeat(first)}${won1.map((w, i) => `<span class="${i + 1 === t.getDate() ? 'now' : ''}">${w ? coinHTML(w, 38, 'round-star', { z: .8 }) : ''}<em>${i + 1}</em></span>`).join('')}</div></div>`
 }
+const shot = l => `data/looks/${l.id || 'plain'}.webp`   // each look on today's Virginia, painted once by build/looks.mjs
 const dist = l => { const [a, b] = toward(l); return 1 - a / b }
 const streak = () => { let n = 0; const d = new Date(); if (!play.daily[today(d)]) d.setDate(d.getDate() - 1); while (play.daily[today(d)]) { n++; d.setDate(d.getDate() - 1) } return n }
 const facts1 = k => { const s = find(`${k}.warm`), c = find(`${k}.experts`); return `${s.lv === 'congress' ? `${s.n} House districts` : `One House seat, so these use the ${s.n} state Senate districts`}${c.w.real !== 'the real map' ? '. Vermont’s real Senate districts elect one to three senators each, so there’s no equal map to beat. The computer drew one' : ''}.` }
@@ -65,23 +69,12 @@ export function show(keepTop) {
   box.querySelector('.in').scrollTop = top; const p = box.querySelector('.pick'); if (p) { p.scrollTop = side[0]; p.scrollLeft = side[1]; if (!keepTop) p.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }); if (right) box.querySelector('.have').scrollTop = right }
   const t = box.querySelector('[role=tab][aria-selected=true]'), row1 = t.parentElement; if (row1.scrollWidth > row1.clientWidth) row1.scrollLeft = t.offsetLeft - row1.offsetLeft - (row1.clientWidth - t.offsetWidth) / 2   // a phone can't show all six tabs
   if (tab === 'campaign') mount(box, s => { st = s; tab = 'states'; show() })
-  if (tab === 'states') fit(); if (tab === 'looks') swatches()
+  if (tab === 'states') fit()
 }
 // The puzzle, and any piece won since he last looked drops into place
 async function fit() {
   const at = st, host = box.querySelector('.plate.st'), now = STANDARD.map(d => rec(`${at}.${d.id}`).m).join(''), was = play.see[at] ?? ''; host.dataset.tall = String(Math.max(190, Math.min(400, innerHeight - 330))); await mountState(box, sheet); if (st !== at || !host.isConnected || now === was) return
   play.see[at] = now; keepPlay(); const i = [...now].findIndex((m, j) => +m > +(was[j] ?? 0)); if (i >= 0 && (was || [...now].filter(m => +m).length === 1)) snap(host, i)
-}
-// Each look, painted for real on a little map of today's Virginia
-let small = null
-async function swatches() {
-  const { swatch } = await import('./atelier.js'), l = [...box.querySelectorAll('[data-sw]')]; small ??= await (await import('./national.js')).lines('VA', 119); const X = 600, Y = 340, k = .79, pts = small.features.map(f => f.geometry.coordinates.map(p => p.map(r => r.map(([a, b]) => [a * k, -b])))), b = [1e9, 1e9, -1e9, -1e9]; for (const f of pts) for (const p of f) for (const [x, y] of p[0]) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y) }
-  const z = Math.min((X - 70) / (b[2] - b[0]), (Y - 56) / (b[3] - b[1])), dx = (X - (b[2] - b[0]) * z) / 2 - b[0] * z, dy = (Y - (b[3] - b[1]) * z) / 2 - b[1] * z, pic = document.createElement('canvas'); pic.width = X; pic.height = Y; const x = pic.getContext('2d', { willReadFrequently: true })
-  for (const c of l) {
-    await new Promise(requestAnimationFrame); if (!c.isConnected) return; const L = LOOKS.find(q => q.id === c.dataset.sw); x.fillStyle = 'rgb(1,2,3)'; x.fillRect(0, 0, X, Y); pts.forEach((f, i) => { x.fillStyle = L.hues[i % 12]; x.beginPath(); for (const p of f) for (const r of p) { r.forEach(([a, e], j) => j ? x.lineTo(a * z + dx, e * z + dy) : x.moveTo(a * z + dx, e * z + dy)); x.closePath() } x.fill('evenodd') })
-    const plain = () => { x.lineJoin = 'round'; x.lineWidth = 4; x.strokeStyle = L.line; for (const f of pts) for (const p of f) { x.beginPath(); p[0].forEach(([a, e], j) => j ? x.lineTo(a * z + dx, e * z + dy) : x.moveTo(a * z + dx, e * z + dy)); x.closePath(); x.stroke() } c.getContext('2d').drawImage(pic, 0, 0) }
-    try { if (!L.live || !swatch(L.id, pic, c, 2)) plain() } catch { plain() } c.classList.add('up')
-  }
 }
 box.addEventListener('keydown', e => { const k = { ArrowRight: 1, ArrowLeft: -1 }[e.key], l = e.target.closest('[role=tablist]') && [...box.querySelectorAll('[role=tab]')]; if (!k || !l) return; e.preventDefault(); tab = l[(l.indexOf(e.target) + k + l.length) % l.length].dataset.tab; show(); box.querySelector(`[role=tab][data-tab=${tab}]`).focus() })
 box.addEventListener('click', e => {
@@ -91,13 +84,14 @@ box.addEventListener('click', e => {
 })
 addEventListener('flew', () => { keepPlay(); check({ type: 'pass' }); if (!box.hidden) show(true) }); addEventListener('played', () => { if (!box.hidden && !$('dlg').open) show(true) })
 // A look he hasn't earned yet, larger
-function peek(l) { const [a, b, t] = toward(l), src = box.querySelector(`[data-sw="${l.id}"]`); dialog(`<h2>${esc(l.name)}</h2><p>${esc(l.say)}</p>${src ? `<img class="shot" src="${src.toDataURL('image/webp', .92)}" alt="${esc(l.name)} on a map of Virginia">` : ''}<p><b>${esc(t)}.</b> ${b > 1 ? `You have ${a} of ${b}.` : ''}</p><span class="pro"><i style="width:${Math.min(100, a / b * 100)}%"></i></span><div class="row"><button class="go1" data-x autofocus>OK</button></div>`) }
+function peek(l) { const [a, b, t] = toward(l); dialog(`<h2>${esc(l.name)}</h2><p>${esc(l.say)}</p><img class="shot" src="${shot(l)}" width="600" height="340" alt="${esc(l.name)} on a map of Virginia"><p><b>${esc(t)}.</b> ${b > 1 ? `You have ${a} of ${b}.` : ''}</p><span class="pro"><i style="width:${Math.min(100, a / b * 100)}%"></i></span><div class="row"><button class="go1" data-x autofocus>OK</button></div>`) }
 // A second tap for anything that can't be taken back
 const sure = (b, t = 'Sure?') => { if (b.textContent === t) return true; b.textContent = t; return false }
 // What a challenge asks, before he starts it
 export function sheet(key) {
   const c = find(key), r = rec(key), w = play.now[key], told = { levels: c.levels.slice(0, r.m > 2 ? 4 : 3) }, no = key !== daily() && shut(key), after = k => r.m > k && r.t[k + 1] !== undefined ? `<small>${clockText(r.t[k + 1])} · ${strokes(r.s[k + 1])}</small>` : ''
   const going = w?.s || w?.m, d = dialog(`<div class="win sh">${coinHTML(r.m, 112, c.art, { g: 'topo', live: true })}<div><h2>${esc(c.name)}</h2><p class="dim">${esc(c.where)}</p><p>${esc(c.say)}</p></div></div>${c.def.more ? `<p class="${c.def.twist ? 'catch' : ''}">${esc(c.def.more)}</p>` : ''}${paintWith(c)}<ul class="goal">${rungs(c, r.m, { after })}</ul><p class="dim">${base(c)}${uses(told, SEATS) ? ' Seats use the 2020 vote for president.' : uses(told, BLEND) ? ' The party scores use a blend of the 2016 to 2020 elections.' : ''}</p>${r.m ? `<h3>What it shows</h3><p>${esc(c.def.shows[0])}</p><p class="dim"><a href="${esc(c.def.shows[2])}" target="_blank" rel="noopener">${esc(c.def.shows[1])}</a></p>` : ''}<div class="row stick">${no ? `<p class="lockline">${LOCK} ${esc(no)}</p>` : `<button class="go1" data-go autofocus>${going ? 'Keep Going' : r.m ? 'Play Again' : 'Play'}</button>${going ? '<button data-new>Start Over</button>' : ''}`}${r.m ? '<button data-best>My Best Map</button><button data-pic>Victory Picture</button>' : ''}<button data-x>Close</button></div>`)
+  if (!no) maps.one(mapId('now', key)).catch(() => null).then(m => { if (d.open) readyFor(c.st, going && m?.n === c.n ? m : { blank: 1 }) })   // while he reads, its state gets ready
   const g = d.querySelector('[data-go]'); if (g) g.onclick = () => start(key, { fresh: !going }); const n = d.querySelector('[data-new]'); if (n) n.onclick = () => sure(n) && start(key, { fresh: true })
   const busy = w?.s && !w.done && (w.m ?? 0) < r.m, pic = d.querySelector('[data-pic]'); if (pic) pic.onclick = () => (!busy || sure(pic, 'Replace My Unfinished Map?')) && picture(key)
   const b = d.querySelector('[data-best]'); if (b) b.onclick = async () => { if (busy && !sure(b, 'Replace My Unfinished Map?')) return; const m = (await maps.all().catch(() => [])).find(x => x.id === mapId('best', key)); if (!m) return say('That map isn’t in this browser'); await start(key, { from: m }) }

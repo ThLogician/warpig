@@ -8,7 +8,7 @@ export const signed = (n, d = 1) => Math.abs(n) < .5 * 10 ** -d ? (0).toFixed(d)
 const menu = $('menu'), touching = new Set(); let owner = null, timer, early = false
 export function shut() { const at = document.activeElement; if (owner && menu.contains(at)) at.matches(':focus-visible') ? owner.focus?.() : at.blur();   // back to its button for the keyboard. After a click, keys are for the map again
   if (owner) owner.setAttribute('aria-expanded', 'false'); owner = null; menu.hidden = true }
-// rows: { t, s?, on?, off?, cut?, go }  or  { html, bind }
+// rows: { t, s?, on?, off?, cut?, go, near? }  or  { html, bind }. near: what to do when he points at it, before he picks it
 export const enter = () => menu.querySelector('button:not(:disabled),input')?.focus()   // for a menu opened from the keyboard
 let side = false; export const again = rows => open(owner, rows, side)   // the same menu, with fresh rows
 export function open(btn, rows, beside = false) {
@@ -16,7 +16,7 @@ export function open(btn, rows, beside = false) {
   for (const r of rows) {
     let e
     if (r.html) { e = document.createElement(r.tag ?? 'label'); e.innerHTML = r.html; r.bind?.(e) }
-    else { e = document.createElement('button'); e.setAttribute('role', 'menuitemradio'); e.setAttribute('aria-checked', !!r.on); e.disabled = !!r.off; e.innerHTML = `<span>${r.i ? `<em aria-hidden="true">${r.i}</em>` : ''}${esc(r.t)}</span>${r.s != null ? `<small>${esc(r.s)}</small>` : ''}`; e.onclick = ev => { r.go(ev); if (!r.stay) shut() } }
+    else { e = document.createElement('button'); e.setAttribute('role', 'menuitemradio'); e.setAttribute('aria-checked', !!r.on); e.disabled = !!r.off; e.innerHTML = `<span>${r.i ? `<em aria-hidden="true">${r.i}</em>` : ''}${esc(r.t)}</span>${r.s != null ? `<small>${esc(r.s)}</small>` : ''}`; e.onclick = ev => { r.go(ev); if (!r.stay) shut() }; if (r.near) e.onpointerenter = e.onpointerdown = e.onfocus = () => r.near() }
     if (r.cut) e.classList.add('cut'); menu.append(e)
   }
   menu.hidden = false; const b = btn.getBoundingClientRect(), m = menu.getBoundingClientRect()

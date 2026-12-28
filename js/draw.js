@@ -8,7 +8,7 @@ import * as sm from './statemap.js'
 import { land, Plan, unrle, rle, recut, edges, plain, shares, voteName, voteSaid, howReal, newest, votesOf, hasVote, recent, late, aside, inOrder, pviText, gap, Score } from './plan.js'
 import { CREDIT, ROW, unlock } from './hub.js'
 import { blocks, numbers, whole } from './blocks.js'
-import { trace, shapeOf } from './shape.js'
+import { trace, shapeOf, boxOf, locator } from './shape.js'
 import { LEVELS, hint } from './counts.js'
 import { key as keyBox, card, uncard, ring as ring1, votes } from './lean.js'
 import { WAYS, GROUPS, BASES, NEEDS, way, sums, colorOf, fetchMore } from './shade.js'
@@ -17,14 +17,14 @@ import * as side from './side.js'
 import { LOOK, hueOf, inkOn, leanTone, light } from './looks.js'
 import * as us from './national.js'
 import { icon } from './icons.js'
-import { info, see, forget, watching, pieceOf, pviOf, ground } from './details.js'
+import { info, brief, see, forget, watching, pieceOf, pviOf, ground } from './details.js'
 import { paint as repaint, startDraw, leaveDraw, copy, setLines, prefs } from './app.js'
 export let L, P, M, real                       // the state, the plan, the saved record, today's real map
-let frozen = false, kept = false, tool = 'paint', level = 'precinct', brush = 1, into = 1, stroke = null, last, boxAt, undoS = [], redoS = [], tab = 'districts', view = 'map', first = true, hoverId = -1
+let frozen = false, kept = false, tool = 'paint', level = 'precinct', brush = 1, into = 1, stroke = null, last, boxAt, undoS = [], redoS = [], tab = 'districts', view = 'map', hoverId = -1
 const FIRST = { color: 'map', units: 'none', place: 'p', group: 'black', base: 'vap', from: null, label: 'name', fine: 1, county: 1, city: 0 }, show = { ...FIRST, dots: 0 }
 const LEVEL = { congress: 'Congress', upper: 'State Senate', lower: 'State House', other: 'Other' }, OWN = { DC: { upper: 'Wards' }, PR: { upper: 'Senate', lower: 'House of Representatives' }, NE: { upper: 'Legislature' } }, kindOf = (st, k) => OWN[st]?.[k] ?? LEVEL[k]
 export const hue = k => (/^#[0-9a-f]{6}$/i.test(M?.colors?.[k]) ? M.colors[k] : null) ?? hueOf(k)
-addEventListener('look', () => { if (P) { shown.length = 0; color(); refresh() } })
+addEventListener('look', () => { if (P) { color(); refresh() } })
 const maxOf = r => { let m = 0; for (let i = 1; i < r.length; i += 2) m = Math.max(m, r[i]); return m }
 const SEATS = Object.fromEntries('AL7 AK1 AZ9 AR4 CA52 CO8 CT5 DE1 FL28 GA14 HI2 ID2 IL17 IN9 IA4 KS4 KY6 LA6 ME2 MD8 MA9 MI13 MN8 MS4 MO8 MT2 NE3 NV4 NH2 NJ12 NM3 NY26 NC14 ND1 OH15 OK5 OR6 PA17 RI2 SC7 SD1 DC1 PR1 TN9 TX38 UT4 VT1 VA11 WA10 WV2 WI8 WY1'.split(' ').map(s => [s.slice(0, 2), +s.slice(2)]))
 export { SEATS }
@@ -32,26 +32,58 @@ export const officials = u => [['c2026', 'Today\u2019s map (new for 2026)', 'con
 export const title = k => k ? String(M?.names?.[k] ?? k) : 'no district'
 
 // ---- opening a map ----
+let opening = 0   // only the newest goes on, and only while he stays in that state
 export async function start(st, o = {}) {
-  const make = async m => { if (S.draw) { await (wait ? store() : busy); for (const f of onStop.splice(0)) f() } L = await land(st); M = m; kept = !!o.kept; since = kept ? m.updated : (await maps.one(m.id).catch(() => null))?.updated ?? 0; await begin(); if (o.kept) mark(); else if (o.keep) soon() }
-  if (o.map) return make(o.map)
-  L = await land(st)
+  const make = async (m, from, fresh) => { const me = ++opening; aheads++; hurry(1); try { if (S.draw) await (wait ? store() : busy); await begin(await land(st), m, { ...o, from, fresh }, () => me === opening && S.st === st) } finally { hurry(-1) } }
+  if (o.map) return make(o.map, savedKey(o.map))
+  const l = await land(st); if (S.st !== st) return; L = l
   if (o.quick) return make(record(o.name ?? 'My map', st, 'congress', SEATS[st], o.quick))
   const off = officials(L.u), first = SEATS[st] > 1 ? 'congress' : L.u.maps.upper ? 'upper' : 'other'
   const mm = await import('./mymaps.js'), tpls = await mm.all()
   return new Promise(done => {
     const d = dialog(`<h2>Draw ${STATES[st]}</h2><label>Kind of map<select id="lv">${Object.entries(LEVEL).filter(([k]) => k === 'other' || (k === 'congress' ? SEATS[st] > 1 : L.u.maps[k])).map(([k]) => `<option value="${k}" ${k === first ? 'selected' : ''}>${kindOf(st, k)}</option>`).join('')}</select></label><label>Start from<select id="fr"></select></label><label id="nl" hidden>How many districts?<input id="nn" type="number" min="2" max="250" value="7"></label><label>Name<input id="nm" maxlength="60" value="My ${STATES[st]} map"></label>${tpls.length ? `<label>Template<select id="tp"><option value="">None</option>${tpls.map(t => `<option value="${t.id}" ${t.id === S.set.tpl ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}${MORE[st] ? `<p class="dim">${st === 'DC' ? 'The District has eight wards, and each one elects a member of its council.' : 'Each Senate district elects two senators and holds five House districts. Eleven more of each are chosen by the whole island.'}</p>` : SEATS[st] === 1 ? `<p class="dim">${STATES[st]} has one House seat, so there are no congressional lines to draw.</p>` : ''}<div class="row"><button class="go1" id="ok">Start</button><button id="fl">Open a File</button><button data-x>Cancel</button></div>`)
     const q = s => d.querySelector(s); if (o.level && q(`#lv [value=${o.level}]`)) q('#lv').value = o.level; const fill = () => { const lv = q('#lv').value; q('#nl').hidden = lv !== 'other'; q('#fr').innerHTML = off.filter(x => x[2] === lv).map(([k, n]) => `<option value="${k}">${n}</option>`).join('') + '<option value="blank">A blank map</option>' + (lv === 'congress' ? [...Array(24)].map((_, i) => 2022 - 2 * i).filter(y => y >= 1976).map(y => `<option value="y${y}">Lines used in ${y}</option>`).join('') : '') }
-    fill(); q('#lv').onchange = fill; q('#fl').onclick = () => { d.close(); $('file').click() }
+    const likely = () => { const k = q('#fr').value, lv = q('#lv').value, on = () => d.open && !S.draw && S.st === st && q('#fr')?.value === k && q('#lv').value === lv; if (k === 'blank' && lv !== 'other') blankPlan(L, lv); if (L.u.maps[k] || k === 'blank') ahead(st, on, k === 'blank' ? { blank: 1 } : { from: k }).catch(() => 0) }; fill(); likely(); q('#lv').onchange = () => { fill(); likely() }; q('#fr').onchange = likely; q('#fl').onclick = () => { d.close(); $('file').click() }
     q('#ok').onclick = async () => {
       const lv = q('#lv').value, from = q('#fr').value; let a, cut, seats, n = lv === 'congress' ? SEATS[st] : lv === 'other' ? Math.max(2, Math.min(250, +q('#nn').value || 7)) : maxOf(L.u.maps[lv])
       d.close(); if (from === 'blank') a = null; else if (from[0] === 'y') { a = await fromYear(+from.slice(1)); n = Math.max(...a) } else { const x = await official(from); a = unrle(x?.a ?? L.u.maps[from]); cut = x?.b; seats = x?.seats; if (from !== 'lower' && from !== 'upper') n = Math.max(...a) }
-      const m = record(q('#nm').value.trim() || 'My map', st, lv, n, a); if (cut) m.b = cut; if (seats) m.seats = seats; if (L.u.maps[from + 'Names']) m.names = Object.fromEntries(L.u.maps[from + 'Names'].map((x, i) => [i + 1, x])); const tp = tpls.find(t => t.id === q('#tp')?.value); if (tp) { m.look = tp.look ?? {}; if (hasVote(L, tp.vote)) { m.vote = tp.vote; m.shift = tp.shift } mm.wearing(tp) } await make(m); done()
+      const m = record(q('#nm').value.trim() || 'My map', st, lv, n, a); if (cut) m.b = cut; if (seats) m.seats = seats; if (L.u.maps[from + 'Names']) m.names = Object.fromEntries(L.u.maps[from + 'Names'].map((x, i) => [i + 1, x])); const tp = tpls.find(t => t.id === q('#tp')?.value); if (tp) { m.look = tp.look ?? {}; if (hasVote(L, tp.vote)) { m.vote = tp.vote; m.shift = tp.shift } mm.wearing(tp) } await make(m, from === 'blank' ? `${st}|blank|${lv}` : `${st}|${from}`, true); done()
     }; d.onclose = () => { d.onclose = null; if (!S.draw) done() }
   })
 }
 // Today's official maps, exact to the census block. Without them, whole precincts come close.
-export const official = k => load(`data/official/${L.st}.json`).then(o => o[k], () => null)
+export const official = (k, st = L.st) => load(`data/official/${st}.json`).then(o => o[k], () => null)
+// ---- a map made ready before he asks for it ----
+// While he looks around a state, or is still choosing what to start from, the map he's most likely to open is worked out off to the side: its split precincts, its totals and its outlines. Opening it then only has to put it on the screen. Nothing here changes what's on screen, and if any of it fails, opening does the work itself
+const staged = new Map(), idle = window.requestIdleCallback ?? (f => setTimeout(f, 30)); let rush = 0, wakes = new Set(), until = 0
+const pause = () => rush ? 0 : new Promise(r => { const go = d => { if (!wakes.delete(go)) return; until = performance.now() + Math.max(8, Math.min(30, d?.timeRemaining?.() ?? 8)); r() }; wakes.add(go); idle(go, { timeout: 500 }) }), hurry = n => { rush += n; if (rush) for (const w of [...wakes]) w() }   // hurry: he has asked for it, so there's no more waiting for a quiet moment
+const breathe = () => rush || performance.now() < until ? 0 : pause()   // carries on while the moment is quiet, and otherwise waits for the next one
+const todayKey = u => u.maps.c2026 ? 'c2026' : u.maps.c2021 ? 'c2021' : 'c2024', levelOf = k => k === 'upper' || k === 'lower' ? k : 'congress', savedKey = m => m.id && m.updated ? `${m.id}@${m.updated}` : ''
+function stage(id, l, make) {
+  let s = staged.get(id); if (s?.L === l) { staged.delete(id); staged.set(id, s); return s.done } s = { L: l }; staged.set(id, s); if (staged.size > 5) staged.delete(staged.keys().next().value)
+  return s.done = (async () => {
+    await pause(); const x = await make(); if (!x) return null; const q = new Plan(l, x.n, x.a, x.seats, x.raw); if (x.vote && hasVote(l, x.vote)) q.vote = x.vote; q.shift = x.shift ?? 0
+    if (x.b) await recut(q, x.b, null, breathe); await pause(); q.count(); await pause(); q.scores(); for (const o of q.split.values()) { cutOut(o); await breathe() } return s.plan = q
+  })().catch(() => { if (staged.get(id) === s) staged.delete(id); return null })
+}
+const officialPlan = (l, k) => stage(`${l.st}|${k}`, l, async () => { const x = await official(k, l.st); if (!x?.a) return null; const a = unrle(x.a); return { n: Math.max(...a), a, b: x.b, seats: x.seats, raw: plain(l.st, levelOf(k)) } })
+const blankPlan = (l, lv) => stage(`${l.st}|blank|${lv}`, l, async () => ({ n: lv === 'congress' ? SEATS[l.st] : maxOf(l.u.maps[lv]), a: new Uint16Array(l.n), raw: plain(l.st, lv) }))
+export const savedPlan = async m => stage(savedKey(m), await land(m.st), async () => ({ n: m.n, a: unrle(m.a), b: m.b, seats: m.seats, raw: !m.ch && plain(m.st, m.level), vote: m.vote, shift: m.shift }))
+// A working copy of one that's ready, or nothing. fits: what the map being opened needs it to be
+async function adopt(l, id, fits) { const s = staged.get(id); if (!s || s.L !== l || !await s.done || !fits(s.plan)) return null; const q = s.plan.copy(); for (const [u, o] of q.split) { const w = cutShapes.get(s.plan.split.get(u)); if (w) cutShapes.set(o, { d: w.d, l: w.l.map(x => ({ ...x })) }) } return q }
+// Called while a state is open and nothing is happening: today's map of it, and its precincts, already in their colors under the map he's looking at but perfectly clear
+// m: one of his maps instead, or { from } another official one, or { blank: 1 }
+let aheads = 0   // only the newest goes on, and none once he has started
+export async function ahead(st, wanted, m) {
+  const me = ++aheads, still = () => me === aheads && wanted()
+  const l = await land(st), k = SEATS[st] > 1 ? todayKey(l.u) : l.u.maps.upper ? 'upper' : ''; await import('./mymaps.js'); if (!m && !k) return
+  const q = m?.blank ? null : await (m && !m.from ? savedPlan(m) : officialPlan(l, m?.from ?? k)); if (!q && !m?.blank || !still()) return; const ink1 = d => !d ? BARE : /^#[0-9a-f]{6}$/i.test(m?.colors?.[d]) ? m.colors[d] : hueOf(d)
+  sm.ground(st); for (let i = 0; i < l.n; i++) { sm.ink(i, !q ? BARE : q.mark[i] ? CLEAR : ink1(q.d[i])); if (i % 200 === 199) { await breathe(); if (!still()) return } } for (const o of q?.split.values() ?? []) { for (let b = 0; b < o.n; b++) sm.dye(o.first + b, ink1(o.d[b])); await breathe(); if (!still()) return }
+  if (q?.split.size) { const f = []; for (const o of q.split.values()) for (const x of cutOut(o).l) { x.f ??= { type: 'Feature', id: ++serial, properties: { c: ink1(x.k) }, geometry: x.g }; f.push(x.f) } await pause(); if (!still()) return; sm.setChanged('pieces', f) } sm.ghosts(); await pause(); if (still() && q) sm.rehearse(q); await pause(); const all = around1(l); await pause(); if (still()) sm.land(all)
+  fetchMore(l).catch(() => 0); if (q) await sm.stencil(P0(q, m), breathe, still)
+}
+const P0 = (q, m) => q.t.map((x, k) => String(m?.names?.[k] ?? k)).slice(1)   // the district numbers, or the names he gave them
+const around1 = l => l.edge1 ??= { type: 'MultiPolygon', coordinates: outline(l) }   // the state's own outline, exact
 const record = (name, st, lv, n, a, size = L?.n) => ({ id: Math.random().toString(36).slice(2, 9), name, st, level: lv, n, a: a ? rle(a) : [size, 0], names: {}, colors: {}, locked: [], created: Date.now(), updated: Date.now() })
 async function fromYear(y) {   // each precinct goes to the district its middle falls in
   const g = await us.lines(L.st, congress(y)), f = g.features.map(x => ({ d: x.properties.d || 1, p: x.geometry.coordinates, b: x.geometry.coordinates.reduce((b, p) => p[0].reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], b), [1e9, 1e9, -1e9, -1e9]) }))
@@ -65,32 +97,40 @@ export const straight = () => !M.ch && plain(L.st, M.level)
 const OK = { color: v => ['map', 'only', 'none'].includes(v) || WAYS.some(w => w[0] === v), units: v => v === 'none' || WAYS.some(w => w[0] === v), place: v => 'pct'.includes(v), group: v => GROUPS.some(g => g[0] === v), base: v => BASES.some(b => b[0] === v), label: v => LABELS.some(l => l[0] === v), from: v => v === null || hasVote(L, v), fine: v => v === 0 || v === 1, county: v => v === 0 || v === 1, city: v => v === 0 || v === 1 }
 export const looks = () => Object.fromEntries(Object.keys(FIRST).filter(k => show[k] !== FIRST[k]).map(k => [k, show[k]])), wearLook = o => Object.assign(show, FIRST, Object.fromEntries(Object.entries(tidyLook(o)).filter(([k, v]) => OK[k]?.(v))))
 export async function relook() { if ([show.color, show.units].some(v => NEEDS.includes(v)) && !L.more) await fetchMore(L).catch(() => { wearLook({ ...looks(), color: 'map', units: 'none', place: 'p' }) }); layers(); color(); refresh(new Set()); if (tab === 'colors') colorsTab(); if (tab === 'layers') layersTab() }
-async function begin() {
-  if (M.ch) wearLook({}); else if (M.look) { wearLook(M.look); if ([show.color, show.units].some(v => NEEDS.includes(v))) await fetchMore(L).catch(() => wearLook({})) }
-  const key = L.u.maps.c2026 ? 'c2026' : L.u.maps.c2021 ? 'c2021' : 'c2024', k = M.level === 'congress' ? key : M.level, r = L.u.maps[k]
-  real = null; if (r) { const a = unrle(r); if (Math.max(...a) === M.n) { const q = new Plan(L, M.n, a, null, straight()); q.count(); real = { plan: q, scores: q.scores() } } }
-  P = new Plan(L, M.n, unrle(M.a), M.seats, straight()); await reopen(M.b); if (hasVote(L, M.vote)) P.vote = M.vote; P.shift = M.shift ?? 0; if (real) real.plan.vote = P.vote
-  S.draw = M; await recall(); base = snap(); rims.clear(); into = Math.min(into, M.n) || 1; cmp?.reset(); hovering = -1; forget(); step = {}; if (!hasVote(L, show.from)) show.from = null; view = 'map'; $('view').hidden = true; note(null); P.count()
+// Everything the new map needs is fetched and worked out while the last one is still up. Then they trade places all at once, so whatever he does in between belongs to one or the other
+async function begin(l, m, o, still) {
+  const at = o.kept ? m.updated : o.fresh ? 0 : o.since ?? (await maps.one(m.id).catch(() => null))?.updated ?? 0, past = o.kept ? maps.steps(m.id, at).catch(() => null) : null
+  let worn = m.ch ? {} : m.look; if (worn && [worn.color, worn.units].some(v => NEEDS.includes(v))) await fetchMore(l).catch(() => { worn = {} })
+  const k = m.level === 'congress' ? todayKey(l.u) : m.level, r = l.u.maps[k], count = !m.ch && plain(l.st, m.level), raw = count && !!l.u.raw, same = q => q.n === m.n && q.raw === raw
+  let q = o.from ? await adopt(l, o.from, same) : null, rest = null; if (!q) { q = new Plan(l, m.n, unrle(m.a), m.seats, count); rest = await reopen(q, m.b) }
+  const x = await past; while (S.draw && still() && (stroke || wait)) { if (stroke) finish(); await store() } if (!still()) return
+  if (S.draw) for (const f of onStop.splice(0)) f(); L = l; M = m; P = q; shelved = rest; kept = !!o.kept; since = at; real = null; if (worn) wearLook(worn); if (hasVote(L, M.vote)) P.vote = M.vote; P.shift = M.shift ?? 0
+  S.draw = M; recall(x); base = snap(); rims.clear(); into = Math.min(into, M.n) || 1; cmp?.reset(); hovering = -1; forget(); step = {}; if (!hasVote(L, show.from)) show.from = null; view = 'map'; $('view').hidden = true; note(null); P.count()
   if (!sized) { sized = true; if (innerWidth > innerHeight * 1.1) { if (innerWidth < 900) tab = ''; if (innerWidth < 1100) fold(true) } }   // a small window starts with more map and fewer panels
   document.body.classList.add('draw'); $('side').scrollTop = 0; $('bar').hidden = false; $('left').hidden = !tab; document.body.classList.toggle('noleft', !tab)
-  setLines(''); sm.names([]); for (const k of ['area', 'lines', 'extra', 'other', 'pins', 'dots', 'pieces']) sm.set(k); sm.tops([]); show.dots = 0; sm.faint(false); sm.map.setFilter('flip', ['==', ['get', 'd'], -1])
-  if (!wired) { wired = true; sm.map.on('moveend', () => scout()); sm.map.on('movestart', () => { if (P) peek(-1) }) } const all = { type: 'MultiPolygon', coordinates: outline() }; sm.ground(L.st); sm.land(all); for (const k of ['units', 'pieces', 'blocks']) sm.see(k, true); sm.fills(false)
-  hook(); bar(); first = true; color(); await new Promise(r => requestAnimationFrame(r)); sm.fit(all, L.st); await repaint(); layers(); if (!wait) saved(1); if (tab && tab !== 'districts') turnTo(tab)
-  if (r && real && !M.ch) sharpen(k); if (M.pins?.length) kit('marks')(); if (M.tops?.length || M.over) over('draw')().then(() => { if (tab === 'tops') over('panel')() }); const asked = S.set.asked ? null : ask().then(() => { if (!S.set.toured && !M.ch) chip('First time drawing here?', 'Show Me Around', async () => (await import('./tour.js')).tour('draw')) }); if (M.ch) { const p = await import('./play.js'); await asked; await p.attach() }
+  setLines(''); sm.names([]); for (const k of ['area', 'extra', 'other', 'pins', 'dots']) sm.set(k); sm.tops([]); show.dots = 0; sm.faint(false); sm.map.setFilter('flip', ['==', ['get', 'd'], -1])
+  if (!wired) { wired = true; sm.map.on('moveend', () => scout()); sm.map.on('zoom', foresee); sm.map.on('movestart', () => { if (P) peek(-1) }) } const all = around1(L); sm.ground(L.st); sm.land(all); sm.edge('fine', show.fine); for (const k of ['units', 'pieces', 'blocks']) sm.see(k, true); sm.fills(false)
+  hook(); bar(); sm.fit(all, L.st); brief(true); await repaint(); if (S.draw !== m) return; walls(); layers(); if (!wait) saved(1); if (tab && tab !== 'districts') turnTo(tab)
+  const up = new Promise(r => requestAnimationFrame(() => setTimeout(r))).then(() => brief(false)); if (M.pins?.length) kit('marks')(); if (M.tops?.length || M.over) over('draw')().then(() => { if (tab === 'tops') over('panel')() }); const asked = S.set.asked ? null : ask().then(() => { if (!S.set.toured && !M.ch) chip('First time drawing here?', 'Show Me Around', async () => (await import('./tour.js')).tour('draw')) }); const goal = M.ch && (async () => { if (asked) await asked; await (o.attach ?? (await import('./play.js')).attach)() })(); if (r && maxOf(r) === M.n) compareWith(k, r, same, goal ? Promise.race([goal.catch(() => 0), new Promise(r => setTimeout(r, 2500))]) : up); await goal; if (S.draw === m) { if (o.kept) mark(); else if (o.keep) soon() }
+}
+function today(all) { if (!real) return; const q = real.plan; q.vote = P.vote; q.shift = P.shift; q.count(all); real.scores = q.scores() }   // today's map, counted by the same votes as this one
+async function compareWith(k, r, same, up) {   // today's map, for comparing. Nothing on the first screen needs it, so it waits until that's up
+  const me = M; await up; if (M !== me || !P) return; const exact = M.ch ? null : await adopt(L, `${L.st}|${k}`, same); await pause(); if (M !== me || !P) return
+  real = { plan: exact ?? new Plan(L, M.n, unrle(r), null, straight()) }; today(); if (view === 'analyze') setView('analyze'); for (const f of onChange) f(false); if (!exact && !M.ch) sharpen(k)
 }
 async function sharpen(k) {   // today's map, for comparing, once its split precincts are in
   const me = M, x = await official(k); if (!x?.b || M !== me) return
-  const q = new Plan(L, me.n, unrle(x.a), x.seats, straight()); try { await recut(q, x.b) } catch { return } if (M !== me || !P || !real) return; q.vote = P.vote; q.count(); real = { plan: q, scores: q.scores() }; if (view === 'analyze') setView('analyze'); for (const f of onChange) f(false)
+  const q = new Plan(L, me.n, unrle(x.a), x.seats, straight()); try { await recut(q, x.b) } catch { return } if (M !== me || !P || !real) return; real = { plan: q }; today(); if (view === 'analyze') setView('analyze'); for (const f of onChange) f(false)
 }
-const outlines = new Map(), outline = () => { if (!outlines.has(L.st)) { const t = trace(L.t, () => 0, 1); outlines.set(L.st, shapeOf(t, 0).map(p => [p[0]])) } return outlines.get(L.st) }   // the state's edge
+const outlines = new Map(), outline = (l = L) => { if (!outlines.has(l.st)) { const t = trace(l.t, () => 0, 1); outlines.set(l.st, shapeOf(t, 0).map(p => [p[0]])) } return outlines.get(l.st) }   // the state's edge
 // Split precincts come back with the map. Their blocks have to be fetched first; if that fails, the map keeps them for next time.
 let shelved = null, wired = false
-async function reopen(b) {
-  shelved = null; const l = Object.keys(b ?? {}); if (!l.length) return; let slow = 0; const t0 = performance.now()
-  try { await recut(P, b, (n, of) => { if (performance.now() - t0 > 700 && n > slow) { slow = n + 4; say(`Fetching the blocks along the lines, ${n} of ${of}`, true) } }); if (slow) say('Ready') } catch { for (const u of l) P.close(+u); shelved = b; setTimeout(() => say(`${many(l.length)} split into blocks will show once you\u2019re online`), 1500) }
+async function reopen(q, b) {   // gives back whatever couldn't be fetched
+  const l = Object.keys(b ?? {}); if (!l.length) return null; let slow = 0; const t0 = performance.now()
+  try { await recut(q, b, (n, of) => { if (performance.now() - t0 > 700 && n > slow) { slow = n + 4; say(`Fetching the blocks along the lines, ${n} of ${of}`, true) } }); if (slow) say('Ready'); return null } catch { for (const u of l) q.close(+u); setTimeout(() => say(`${many(l.length)} split into blocks will show once you\u2019re online`), 1500); return b }
 }
 export const cuts = () => { const o = { ...shelved }; for (const x of P.split.values()) o[x.u] = rle(x.d); return Object.keys(o).length ? o : undefined }
-export async function stop(all) { if (wait || all && !kept) await store(); else await busy; if (kept) await photo(); if (leaning()) unlean(); frozen = false; S.draw = null; P = null; document.body.classList.remove('draw'); $('bar').hidden = true; $('rail').hidden = true; $('left').hidden = true; $('view').hidden = true; note(null); box(); for (const k of ['other', 'extra', 'lines', 'pieces', 'pins', 'dots']) sm.set(k); sm.tops([]); for (const k of ['units', 'pieces', 'blocks', 'city']) sm.see(k, false); for (const k of ['mesh', 'fine']) sm.edge(k, false); sm.see('county', true); sm.districts(null); sm.bare3(); sm.sink(false); wasDeep = false; show.dots = 0; sm.faint(false); sm.names([]); legend(null); hoverId = -1; uncard(); ring1(null, -1); $('mLean').setAttribute('aria-pressed', false); for (const f of onStop.splice(0)) f() }
+export async function stop(all) { opening++; if (wait || all && !kept) await store(); else await busy; if (kept) await photo(); if (leaning()) unlean(); frozen = false; S.draw = null; P = null; document.body.classList.remove('draw'); $('bar').hidden = true; $('rail').hidden = true; $('left').hidden = true; $('view').hidden = true; note(null); box(); for (const k of ['other', 'extra', 'pieces', 'pins', 'dots']) sm.set(k); sm.tops([]); for (const k of ['units', 'pieces', 'blocks', 'city']) sm.see(k, false); for (const k of ['mesh', 'fine']) sm.edge(k, false); sm.see('county', true); sm.districts(null); sm.bare3(); sm.sink(false); wasDeep = false; show.dots = 0; sm.faint(false); sm.names([]); legend(null); hoverId = -1; uncard(); ring1(null, -1); $('mLean').setAttribute('aria-pressed', false); for (const f of onStop.splice(0)) f() }
 export const onStop = [], onChange = new Set()
 // a reload, or closing the lid, comes back to the same drawing
 const mark = () => history.replaceState(history.state, '', '#d=' + M.id)
@@ -112,8 +152,8 @@ async function join(o) {
   const t = checked(o), a = t && unrle(t.a); since = o.updated; if (!t || t.n !== M.n || a.length !== L.n || !base) return
   const mine = cuts() ?? {}, cut = {}, put1 = []; for (let u = 0; u < L.n; u++) { const was = base.b[u] ?? base.d[u], now = t.b?.[u]?.join() ?? a[u], ours = mine[u]?.join() ?? P.d[u]; if (now === was || ours !== was || now === ours) continue; t.b?.[u] ? cut[u] = t.b[u] : put1.push(u) }
   const tops = text(M.tops); for (const k of META) if (text(o[k]) !== base.x[k] && text(M[k]) === base.x[k]) o[k] === undefined ? delete M[k] : M[k] = o[k]
-  for (const u of put1) { if (P.mark[u]) P.close(u); P.d[u] = a[u] } if (Object.keys(cut).length) await recut(P, cut).catch(() => 0); if (hasVote(L, M.vote)) P.vote = M.vote; P.shift = M.shift ?? 0
-  base = { d: Uint16Array.from(a), b: Object.fromEntries(Object.entries(t.b ?? {}).map(([u, r]) => [u, r.join()])), x: Object.fromEntries(META.map(k => [k, text(o[k])])) }; shown.length = 0; dyed.clear(); P.count(); refresh()
+  for (const u of put1) { if (P.mark[u]) P.close(u); P.d[u] = a[u] } if (Object.keys(cut).length) await recut(P, cut).catch(() => 0); if (hasVote(L, M.vote)) P.vote = M.vote; P.shift = M.shift ?? 0; today()
+  base = { d: Uint16Array.from(a), b: Object.fromEntries(Object.entries(t.b ?? {}).map(([u, r]) => [u, r.join()])), x: Object.fromEntries(META.map(k => [k, text(o[k])])) }; P.count(); refresh()
   repaint(); if (M.pins) kit('marks')(); if (text(M.tops) !== tops) over('draw')().then(() => { if (tab === 'tops') over('panel')() })
 }
 async function abreast() { const me = M; if (!P || stroke) return; if (wait) return store(); const o = await maps.one(me.id).catch(() => null); if (o && P && M === me && !wait && !stroke && o.updated !== since) { await join(o); say('Brought in the changes from your other tab') } }
@@ -122,9 +162,9 @@ addEventListener('elsewhere', e => { const { id, gone } = e.detail ?? {}; if (!P
 let known = new Set(), seq = 0
 const flat = s => { const a = new Uint32Array(s.size * 2); let i = 0; for (const [k, v] of s) { a[i++] = k; a[i++] = v } return a }
 function steps() { let room = 3e5; const ok = new Set(); for (const s of [...undoS].reverse().concat([...redoS].reverse())) { room -= s.size; if (room < 0) break; s.n ??= ++seq; ok.add(s) } const n = l => l.filter(s => ok.has(s)).map(s => s.n), now = new Set([...ok].map(s => s.n)); return { undo: n(undoS), redo: n(redoS), add: [...ok].filter(s => !known.has(s.n)).map(s => [s.n, flat(s)]), cut: [...known].filter(k => !now.has(k)), now } }
-async function recall() { undoS = []; redoS = []; known = new Set(); seq = 0; const x = await maps.steps(M.id, since).catch(() => null); if (!x) return; known = new Set(x.by.keys()); seq = Math.max(0, ...known); const back = n => { const a = x.by.get(n), s = new Map(); for (let i = 0; i < a.length; i += 2) s.set(a[i], a[i + 1]); s.n = n; return s }; undoS = x.undo.map(back); redoS = x.redo.map(back) }
+function recall(x) { undoS = []; redoS = []; known = new Set(); seq = 0; if (!x) return; known = new Set(x.by.keys()); seq = Math.max(0, ...known); const back = n => { const a = x.by.get(n), s = new Map(); for (let i = 0; i < a.length; i += 2) s.set(a[i], a[i + 1]); s.n = n; return s }; undoS = x.undo.map(back); redoS = x.redo.map(back) }
 // Takes on a saved look: from a template, or from another map
-export async function dress(look, vote, shift) { if (vote && hasVote(L, vote) && !(M.ch && late(vote))) setVote(vote); if (Number.isFinite(shift) && shift !== P.shift) { P.shift = shift; P.count() } wearLook(look ?? {}); sm.look(); await relook(); soon() }
+export async function dress(look, vote, shift) { if (vote && hasVote(L, vote) && !(M.ch && late(vote))) setVote(vote); if (Number.isFinite(shift) && shift !== P.shift) { P.shift = shift; today(); P.count() } wearLook(look ?? {}); sm.look(); await relook(); soon() }
 // A small picture for My Maps, drawn from the districts themselves. At most one every twenty seconds, when nothing else is going on
 let photoAt = -1e9
 function photo() {
@@ -166,6 +206,17 @@ const rims = new Map(), rimOf = i => { const l = wide(i); if (!l) return null; c
 // everything one touch covers: a county, a city, or nothing more than the precinct itself
 const wide = i => level === 'county' ? L.byCounty[L.u.county[i]] : level === 'city' && L.city[i] ? L.byCity[L.city[i]] : null
 const cover = i => { if (i < 0) return; const l = wide(i); if (l) for (const j of l) give(j, target()); else give(i, target()) }
+// A split precinct is several pieces, one for each district in it and one for what's still empty. At the Precinct level the brush treats each piece as a precinct of its own, as Dave's does, so filling in the rest of one leaves the blocks already painted alone
+const cutOf = o => L.cuts.get(o.u), midsOf = o => cutOf(o).mids ??= Array.from({ length: o.n }, (_, b) => { const q = boxOf(o.t, b); return [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2] })
+const nearest = (l, x, y, ok) => { let best = -1, d = Infinity; l.forEach(([a, b], i) => { const z = (a - x) ** 2 + (b - y) ** 2; if (z < d && (!ok || ok(i))) { d = z; best = i } }); return best }
+const pieceAt = (u, p) => { const o = P.split.get(u), g = blockAt(p); if (g >= 0 && L.bk.of(g) === u) return o.d[g - o.first]; const [x, y] = spotOf(p), b = (cutOf(o).find ??= locator(o.t))(x, y); return o.d[b >= 0 ? b : nearest(midsOf(o), x, y)] }   // the district of the piece under the pointer, even from too far out to see blocks
+function givePiece(u, was, k) {
+  const o = P.split.get(u); if (was === k || locked(was) || locked(k) || bars(was, k)) return; for (let b = 0; b < o.n; b++) if (o.d[b] === was) giveBlock(o.first + b, k)
+  const f = cutShapes.get(o)?.l.find(x => x.k === was)?.f; if (f) { sm.tintPiece(f.id, paintOf(k, u, -1)); stained.push(f.id) }   // seen from far out, a piece is one shape
+}
+const heartsOf = o => { const m = midsOf(o), by = new Map(); o.d.forEach((k, b) => { const a = o.area[b] || 1, w = by.get(k) ?? [0, 0, 0]; w[0] += m[b][0] * a; w[1] += m[b][1] * a; w[2] += a; by.set(k, w) }); return [...by].map(([k, [x, y, a]]) => [k, m[nearest(m, x / a, y / a, b => o.d[b] === k)]]) }   // one place inside each piece, close to its middle
+const eachPiece = (x0, y0, x1, y1, f) => { for (const o of P.split.values()) { const b = cutOf(o).box ??= L.box(o.u); if (b[0] <= x1 && b[2] >= x0 && b[1] <= y1 && b[3] >= y0) for (const [k, at] of heartsOf(o)) f(o.u, k, at) } }
+const touch = p => { const i = under(p); i >= 0 && P.mark[i] && !wide(i) ? givePiece(i, pieceAt(i, p), target()) : cover(i) }   // whatever is under the brush itself
 function dabBlocks(p) {
   const bk = L.bk, g = blockAt(p); if (g >= 0) giveBlock(g, target()); if (brush === 1 || brush === 5 || !bk) return
   const r = { 2: 14, 3: 30, 4: 60 }[brush], q = [[p.x - r, p.y - r], [p.x + r, p.y - r], [p.x + r, p.y + r], [p.x - r, p.y + r]].map(c => sm.map.unproject(c)), x = q.map(c => c.lng), y = q.map(c => c.lat), [mx, my] = spotOf(p), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y), rx = (x1 - x0) / 2, ry = (y1 - y0) / 2
@@ -173,10 +224,11 @@ function dabBlocks(p) {
 }
 function dab(p) {
   if (level === 'block') return dabBlocks(p)
-  if (brush === 1 || level !== 'precinct') return cover(under(p))
+  if (brush === 1 || level !== 'precinct') return touch(p)
   const r = { 2: 14, 3: 30, 4: 60 }[brush], q = [[p.x - r, p.y - r], [p.x + r, p.y - r], [p.x + r, p.y + r], [p.x - r, p.y + r]].map(c => sm.map.unproject(c)), x = q.map(c => c.lng), y = q.map(c => c.lat)
-  cover(under(p)); const mid = spotOf(p), rx = (Math.max(...x) - Math.min(...x)) / 2, ry = (Math.max(...y) - Math.min(...y)) / 2
-  for (const i of L.inBox(Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y))) { const [a, b] = L.at(i); if (((a - mid[0]) / rx) ** 2 + ((b - mid[1]) / ry) ** 2 <= 1) cover(i) }
+  touch(p); const mid = spotOf(p), rx = (Math.max(...x) - Math.min(...x)) / 2, ry = (Math.max(...y) - Math.min(...y)) / 2, box = [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)], inside = ([a, b]) => ((a - mid[0]) / rx) ** 2 + ((b - mid[1]) / ry) ** 2 <= 1
+  for (const i of L.inBox(...box)) if (!P.mark[i] && inside(L.at(i))) cover(i)
+  if (P.split.size) eachPiece(...box, (u, k, at) => { if (inside(at)) givePiece(u, k, target()) })
 }
 export const painting = () => level; export const people = i => { if (i < L.n) return L.u.pop[0][i]; const g = i - L.n, o = P.split.get(L.bk.of(g)); return o ? o.pop(g - o.first) : 0 }   // the paint level, and how many live in a precinct or a block
 const many = n => n === 1 ? '1 precinct' : `${num(n)} precincts`, lots = n => n === 1 ? '1 block' : `${num(n)} blocks`; export const tellOf = l => { const b = l.filter(i => i >= L.n).length, p = l.length - b; return [p && many(p), b && lots(b)].filter(Boolean).join(' and ') || many(0) }
@@ -186,7 +238,7 @@ function after(s) { settle(new Set([...s.keys()].map(i => P.home(i)))); P.count(
 function settle(us = P.split.keys()) { const l = new Map(); for (const u of us) if (P.mark[u]) l.set(u, P.split.get(u)); for (const u of P.tidy(l.values())) { const o = l.get(u); tint(u); for (let b = 0; b < o.n; b++) tintBlock(o, b, true) } }
 function put(i, k) { if (i < L.n) { if (P.mark[i]) { const o = P.split.get(i); o.d.fill(k); for (let b = 0; b < o.n; b++) tintBlock(o, b) } P.d[i] = k; tint(i) } else { const g = i - L.n, o = crack(L.bk.of(g)); if (o) { o.d[g - o.first] = k; tintBlock(o, g - o.first) } } }
 function swap(s) { const b = new Map(); for (const [i, k] of s) { b.set(i, P.is(i)); put(i, k) } after(b); return b }
-export const relist = () => { if (P && tab === 'layers') layersTab() }, recount = () => { if (!P) return; if (real) { real.plan.count(true); real.scores = real.plan.scores() } P.count(true); shown.length = 0; refresh() }
+export const relist = () => { if (P && tab === 'layers') layersTab() }, recount = () => { if (!P) return; today(true); P.count(true); refresh() }
 const lacks = s => { const f = new Set(); for (const i of s.keys()) if (i >= L.n) { if (!L.bk) return true; const g = i - L.n, u = L.bk.of(g); if (!P.split.has(u) && !L.cuts?.has(u) && !L.bk.got.has(L.bk.file[u])) f.add(L.bk.file[u]) } return f.size ? f : null }
 async function fetched(s, then) { try { const bk = await blocks(L), f = lacks(s); if (f) for (const c of f) await bk.want(c); then() } catch { say('That step needs the internet the first time') } }
 export function undo() { const s = undoS.at(-1); if (!s || stroke) return; if (lacks(s)) return fetched(s, undo); undoS.pop(); told(s, 'undo'); redoS.push(swap(s)); marks() }
@@ -203,16 +255,16 @@ let tapped = 0; const leanOf = i => { const [d, r, all] = votesOf(L, P.vote, P.s
 function hook() {
   const on = sm.on; for (const k in on) delete on[k]; sm.controls.drawing = true; setTool('paint')
   on.tap = (p, sel) => {
-    const i = under(p), t = performance.now(); if (!sel) { if (tool === 'move' && S.set.move !== 'two' && t - tapped < 350) setTool('paint'); tapped = t; if (i >= 0) { seenBlock = blockAt(p); pickInfo(i); peek(i, seenBlock, p) } return }
-    if (i < 0) return; if (level === 'block' && blockAt(p) < 0) return sm.map.getZoom() >= CLOSE ? scout(true) : closer(i, p); const g = blockAt(p); stroke = new Map(); dab(p); const n = stroke.size; finish(); if (level === 'block') return say(locked(P.of(i, g)) && !n ? `District ${title(P.of(i, g))} is locked` : `${brush > 1 ? lots(n) : blockName(g)}${tool === 'erase' ? ': no district' : ` ${brush > 1 && n !== 1 ? 'are' : 'is'} in ${title(target())}`}`); const what = brush > 1 && level === 'precinct' ? many(n) : level === 'county' ? L.u.counties[L.u.county[i]] : level === 'city' && L.city[i] ? L.u.cities[L.city[i] - 1] : name(i)
-    say(locked(P.d[i]) && !n ? `District ${title(P.d[i])} is locked` : tool === 'erase' ? `${what}: no district` : `${what} is in ${title(P.d[i])}`)
+    const i = under(p), t = performance.now(); if (!sel) { if (tool === 'move' && S.set.move !== 'two' && t - tapped < 350) setTool('paint'); tapped = t; if (i >= 0) { seenBlock = blockAt(p); pickInfo(i, p); peek(i, seenBlock, p) } return }
+    if (i < 0) return; if (level === 'block' && blockAt(p) < 0) return sm.map.getZoom() >= CLOSE ? scout(true) : closer(i, p); const g = blockAt(p), part = level !== 'block' && P.mark[i] && !wide(i) ? pieceAt(i, p) : -1; stroke = new Map(); dab(p); const n = stroke.size, all = tellOf([...stroke.keys()]); finish(); if (level === 'block') return say(locked(P.of(i, g)) && !n ? `District ${title(P.of(i, g))} is locked` : `${brush > 1 ? lots(n) : blockName(g)}${tool === 'erase' ? ': no district' : ` ${brush > 1 && n !== 1 ? 'are' : 'is'} in ${title(target())}`}`); const k = part < 0 ? P.d[i] : n ? target() : part, what = brush > 1 && level === 'precinct' ? all : part >= 0 && P.mark[i] ? `${part || !n || P.split.get(i).d.includes(0) ? 'Part' : 'The rest'} of ${name(i)}` : level === 'county' ? L.u.counties[L.u.county[i]] : level === 'city' && L.city[i] ? L.u.cities[L.city[i] - 1] : name(i)
+    say(locked(k) && !n ? `District ${title(k)} is locked` : tool === 'erase' ? `${what}: no district` : `${what} is in ${title(k)}`)
   }
   on.paintStart = p => { hoverId = -1; if (level === 'block' && blockAt(p) < 0) { stroke = null; last = p; return sm.map.getZoom() >= CLOSE ? scout(true) : say('Tap a precinct to see its blocks') } stroke = new Map(); last = p; boxAt = brush === 5 || ctrl ? p : null; if (!boxAt) { dab(p); ring(p) } say(tool === 'erase' ? 'Erasing' : `Painting ${title(into)}`) }
   on.paintMove = p => { if (!stroke) return; if (boxAt) { last = p; return box(boxAt, p) } const n = Math.max(1, Math.ceil(Math.hypot(p.x - last.x, p.y - last.y) / (brush > 1 ? 12 : 4))); for (let i = 1; i <= n; i++) dab({ x: last.x + (p.x - last.x) * i / n, y: last.y + (p.y - last.y) * i / n }); last = p; ring(p) }
-  on.paintCount = () => stroke?.size ?? 0; on.paintCancel = () => { for (const [i, k] of stroke ?? []) put(i, k); settle(); stroke = null; boxAt = null; box() }
-  on.paintEnd = () => { if (!stroke) return box(); if (boxAt && level === 'block') { const q = [[Math.min(boxAt.x, last.x), Math.min(boxAt.y, last.y)], [Math.max(boxAt.x, last.x), Math.max(boxAt.y, last.y)]], X = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => sm.map.unproject([q[a][0], q[b][1]])), xs = X.map(v => v.lng), ys = X.map(v => v.lat); for (const c of L.bk.near(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys))) { const t = L.bk.got.get(c); if (!t) continue; const m = L.bk.mids(t); for (let f = 0; f < t.n; f++) { const v = sm.map.project([m[f * 2], m[f * 2 + 1]]); if (v.x >= q[0][0] && v.x <= q[1][0] && v.y >= q[0][1] && v.y <= q[1][1]) giveBlock(t.first + f, target()) } } boxAt = null } if (boxAt) { const x0 = Math.min(boxAt.x, last.x), x1 = Math.max(boxAt.x, last.x), y0 = Math.min(boxAt.y, last.y), y1 = Math.max(boxAt.y, last.y), c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(q => sm.map.unproject(q)), X = c.map(q => q.lng), Y = c.map(q => q.lat); for (const i of L.inBox(Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y))) { const q = sm.map.project(L.at(i)); if (q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1) cover(i) } boxAt = null } box(); const n = tellOf([...stroke?.keys() ?? []]); finish(tool === 'erase' ? `Erased ${n}` : `Painted ${n} into ${title(into)}`) }
-  on.hover = p => { const g = blockAt(p), i = under(p), k = g >= 0 && (level === 'block' || watching('block')) ? L.n + g : i; if (k !== hoverId) { hoverId = k; seenBlock = g; if (i >= 0) pickInfo(i) } peek(i, g, p) }; on.leave = () => peek(-1)
-  on.hold = p => { const i = under(p); if (i < 0) return; const g = blockAt(p), r = $('map').getBoundingClientRect(), k = g >= 0 ? P.of(i, g) : P.d[i], c = L.u.county[i], anchor = { getBoundingClientRect: () => ({ left: r.left + p.x, bottom: r.top + p.y }), setAttribute() {}, contains: () => false }; const x = g >= 0 && level === 'block' && !hid ? pieceOf(g) : null; seenBlock = g; pickInfo(i); open(anchor, [...(x ? [{ html: `${esc(blockName(g))}: ${num(x.v[0])} ${x.v[0] === 1 ? 'person' : 'people'}`, tag: 'p' }] : []), { html: `${esc(name(i))}: ${hid ? '' : `${leanOf(i)}, `}${rule === 'eye' ? '' : `${num(L.u.pop[0][i])} people, `}up to ${num(L.u.land[1][i])} ft`, tag: 'p' }, { t: `Paint all of ${L.u.counties[c]}`, go: () => { stroke = new Map(); for (const j of L.byCounty[c]) give(j, into); finish() } }, ...(L.city[i] && may('city') ? [{ t: `Paint all of ${L.u.cities[L.city[i] - 1]}`, s: 'city', go: () => { stroke = new Map(); for (const j of L.byCity[L.city[i]]) give(j, into); finish() } }] : []), { t: k ? `Paint with district ${title(k)}` : 'Erase', go: () => k ? choose(k) : setTool('erase') }, ...(k ? [{ t: locked(k) ? `Unlock ${title(k)}` : `Lock ${title(k)}`, go: () => lock(k) }] : []), { t: only ? `Remove ${L.u.counties[c]}` : 'Remove from its district', off: rule === 'once', go: () => { stroke = new Map(); for (const j of only ? L.byCounty[c] : [i]) give(j, 0); finish() } }, ...(!may('block') ? [] : P.mark[i] ? [{ t: 'Rejoin This Precinct', s: 'one district', go: () => rejoin([i]) }] : [{ t: 'Split This Precinct', s: 'by census block', go: () => { setLevel('block'); closer(i, p) } }]), { t: 'Add a Landmark Here\u2026', cut: true, go: () => kit('pin')(sm.map.unproject([p.x, p.y])) }]) }
+  on.paintCount = () => stroke?.size ?? 0; on.paintCancel = () => { for (const [i, k] of stroke ?? []) put(i, k); for (const id of stained.splice(0)) sm.tintPiece(id, null); settle(); stroke = null; boxAt = null; box() }
+  on.paintEnd = () => { if (!stroke) return box(); if (boxAt && level === 'block') { const q = [[Math.min(boxAt.x, last.x), Math.min(boxAt.y, last.y)], [Math.max(boxAt.x, last.x), Math.max(boxAt.y, last.y)]], X = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => sm.map.unproject([q[a][0], q[b][1]])), xs = X.map(v => v.lng), ys = X.map(v => v.lat); for (const c of L.bk.near(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys))) { const t = L.bk.got.get(c); if (!t) continue; const m = L.bk.mids(t); for (let f = 0; f < t.n; f++) { const v = sm.map.project([m[f * 2], m[f * 2 + 1]]); if (v.x >= q[0][0] && v.x <= q[1][0] && v.y >= q[0][1] && v.y <= q[1][1]) giveBlock(t.first + f, target()) } } boxAt = null } if (boxAt) { const x0 = Math.min(boxAt.x, last.x), x1 = Math.max(boxAt.x, last.x), y0 = Math.min(boxAt.y, last.y), y1 = Math.max(boxAt.y, last.y), c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(q => sm.map.unproject(q)), X = c.map(q => q.lng), Y = c.map(q => q.lat); const box = [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)], inside = at => { const q = sm.map.project(at); return q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1 }; for (const i of L.inBox(...box)) if ((!P.mark[i] || wide(i)) && inside(L.at(i))) cover(i); if (level !== 'county' && P.split.size) eachPiece(...box, (u, k, at) => { if (!wide(u) && inside(at)) givePiece(u, k, target()) }); boxAt = null } box(); const n = tellOf([...stroke?.keys() ?? []]); finish(tool === 'erase' ? `Erased ${n}` : `Painted ${n} into ${title(into)}`) }
+  on.hover = p => { const g = blockAt(p), i = under(p), k = g >= 0 && (level === 'block' || watching('block')) ? L.n + g : i >= 0 && P.mark[i] && level !== 'county' ? -2 - i * 1000 - pieceAt(i, p) : i; if (k !== hoverId) { hoverId = k; seenBlock = g; if (i >= 0) pickInfo(i, p) } peek(i, g, p) }; on.leave = () => peek(-1)
+  on.hold = p => { const i = under(p); if (i < 0) return; const g = blockAt(p), r = $('map').getBoundingClientRect(), k = g >= 0 ? P.of(i, g) : P.mark[i] ? pieceAt(i, p) : P.d[i], c = L.u.county[i], anchor = { getBoundingClientRect: () => ({ left: r.left + p.x, bottom: r.top + p.y }), setAttribute() {}, contains: () => false }; const x = g >= 0 && level === 'block' && !hid ? pieceOf(g) : null; seenBlock = g; pickInfo(i, p); open(anchor, [...(x ? [{ html: `${esc(blockName(g))}: ${num(x.v[0])} ${x.v[0] === 1 ? 'person' : 'people'}`, tag: 'p' }] : []), { html: `${esc(name(i))}: ${hid ? '' : `${leanOf(i)}, `}${rule === 'eye' ? '' : `${num(L.u.pop[0][i])} people, `}up to ${num(L.u.land[1][i])} ft`, tag: 'p' }, { t: `Paint all of ${L.u.counties[c]}`, go: () => { stroke = new Map(); for (const j of L.byCounty[c]) give(j, into); finish() } }, ...(L.city[i] && may('city') ? [{ t: `Paint all of ${L.u.cities[L.city[i] - 1]}`, s: 'city', go: () => { stroke = new Map(); for (const j of L.byCity[L.city[i]]) give(j, into); finish() } }] : []), { t: k ? `Paint with district ${title(k)}` : 'Erase', go: () => k ? choose(k) : setTool('erase') }, ...(k ? [{ t: locked(k) ? `Unlock ${title(k)}` : `Lock ${title(k)}`, go: () => lock(k) }] : []), { t: only ? `Remove ${L.u.counties[c]}` : `Remove ${P.mark[i] ? 'this part ' : ''}from its district`, off: rule === 'once', go: () => { stroke = new Map(); if (!only && P.mark[i]) givePiece(i, k, 0); else for (const j of only ? L.byCounty[c] : [i]) give(j, 0); finish() } }, ...(!may('block') ? [] : P.mark[i] ? [{ t: 'Rejoin This Precinct', s: 'one district', go: () => rejoin([i]) }] : [{ t: 'Split This Precinct', s: 'by census block', go: () => { setLevel('block'); closer(i, p) } }]), { t: 'Add a Landmark Here\u2026', cut: true, go: () => kit('pin')(sm.map.unproject([p.x, p.y])) }]) }
 }
 // Step closer to a precinct, until its blocks can be painted
 async function closer(i, p) {
@@ -224,8 +276,11 @@ async function scout(aloud) {   // fetch the blocks in view, nearest first, so t
   if (!P || !may('block') || sm.map.getZoom() < CLOSE - .4) return; const me = L; if (aloud === true) say('Fetching the blocks here')
   try { const bk = await blocks(me), b = sm.map.getBounds(), c = sm.map.getCenter(), away = k => { const q = bk.box[k]; return Math.max(q[0] - c.lng, 0, c.lng - q[2]) + Math.max(q[1] - c.lat, 0, c.lat - q[3]) }; await Promise.all(bk.near(b.getWest(), b.getSouth(), b.getEast(), b.getNorth()).sort((x, y) => away(x) - away(y)).slice(0, 18).map(async k => { const t = await bk.want(k, true); if (P && L === me) dye(t) })) } catch { if (aloud === true) say('The blocks here need the internet the first time') }
 }
+function foresee() {   // on the way in with the Block brush: the neighborhood in the middle of the screen, ready by the time he's close enough to see it
+  const z = sm.map.getZoom(); if (!P || level !== 'block' || z < 9.5 || z >= CLOSE - .4 || !L.bk?.near) return; const { lng: x, lat: y } = sm.map.getCenter(), bk = L.bk; for (const k of bk.near(x, y, x, y).slice(0, 2)) if (!bk.got.has(k)) bk.want(k, true).catch(() => 0)
+}
 function setLevel(l) {
-  if (!may(l)) return say(`This challenge is painted by ${only[0]}`); const was = level; level = l; marks(); sm.edge('mesh', l === 'block'); if (l === 'block') { scout(); if (sm.map.getZoom() < CLOSE) say('Tap a precinct to see its blocks') } if ((was === 'block') !== (l === 'block') && deep(true)) color()
+  if (!may(l)) return say(`This challenge is painted by ${only[0]}`); const was = level; level = l; marks(); sm.edge('mesh', l === 'block'); if (l === 'block') { blocks(L).catch(() => 0); scout(); if (sm.map.getZoom() < CLOSE) say('Tap a precinct to see its blocks') } if ((was === 'block') !== (l === 'block') && deep(true)) color()
 }
 export function rejoin(l) { stroke = new Map(); for (const u of l) { const o = P.split.get(u); if (!o) continue; const k = P.d[u]; for (let b = 0; b < o.n; b++) giveBlock(o.first + b, k) } const n = l.filter(u => !P.split.size || [...P.split.get(u)?.d ?? []].every(k => k === P.d[u])).length; finish(); return n }
 const cursor = () => { $('map').className = tool === 'move' || sm.controls.borrowed ? '' : 'paint' }
@@ -264,34 +319,33 @@ function unitTints() {
   const one = i => colorOf(w, w.need.map(a => a[i])); return byPeople(show.units) ? (i, g) => { const v = g >= 0 ? living(g) : null; return v ? colorOf(w, v) : one(i) } : one
 }
 const living = g => { const t = L.bk?.got.get(L.bk.chunkOf(g)); if (!t || show.base === 'cvap') return null; const at = (g - t.first) * 14 + (show.base === 'pop' ? 0 : 7); return t.people.subarray(at, at + 7) }   // who lives in one block
-const shown = []
 // While two maps are compared, land that stays where it was can fade, so what moved stands out
 let apart = null, remap = null; const washed = new Map(), wash = c => { if (!washed.has(c)) { if (c.startsWith('hsl')) { washed.set(c, c.replace(/^hsl\(([\d.]+).*$/, 'hsl($1 9% 57%)')); return washed.get(c) } const r = c[0] === '#' ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) : (c.match(/[\d.]+/g) ?? [150, 150, 150]).map(Number); washed.set(c, `rgb(${[0, 1, 2].map(i => Math.round(r[i] * .16 + 146 * .84))})`) } return washed.get(c) }
 export function dim(f, again) { apart = f; remap = again ?? null; color(); pieces() }
-const CLEAR = 'rgba(0,0,0,0)', paintOf = (k, i, g) => { const c = hueAt(k, i, g); return apart && !apart(k, i, g) ? wash(c) : c }, hueAt = (k, i, g) => (show.units === 'none' || show.color !== 'none' && show.color !== 'only' ? cd[k] : null) ?? unitTint(i, g) ?? (show.color === 'only' ? '#55565c' : '#8c8d92')
-function tint(i) { const c = P.mark[i] ? CLEAR : paintOf(P.d[i], i, -1); if (shown[i] !== c) { shown[i] = c; sm.map.setFeatureState({ source: 'units', sourceLayer: 'p', id: i }, { c }); sm.stain('p', i, wall(i)) } }
-const wall = i => shown[i] === CLEAR ? paintOf(P.d[i], i, -1) : shown[i]   // a split precinct's buildings keep its main color until each one knows its block
-addEventListener('tall', () => { if (!P) return; for (let i = 0; i < L.n; i++) sm.stain('p', i, wall(i)); for (const [g, c] of dyed) sm.stain('b', g, c) })
+const CLEAR = 'rgba(0,0,0,0)', BARE = '#8c8d92', paintOf = (k, i, g) => { const c = hueAt(k, i, g); return apart && !apart(k, i, g) ? wash(c) : c }, hueAt = (k, i, g) => (show.units === 'none' || show.color !== 'none' && show.color !== 'only' ? cd[k] : null) ?? unitTint(i, g) ?? (show.color === 'only' ? '#55565c' : BARE)
+function tint(i) { if (sm.ink(i, P.mark[i] ? CLEAR : paintOf(P.d[i], i, -1))) sm.stain('p', i, wall(i)) }
+const wall = i => sm.inks[i] === CLEAR ? paintOf(P.d[i], i, -1) : sm.inks[i]   // a split precinct's buildings keep its main color until each one knows its block
+const walls = () => { if (!P || !sm.raised()) return; for (let i = 0; i < L.n; i++) sm.stain('p', i, wall(i)); for (const [g, c] of sm.dyed) sm.stain('b', g, c) }; addEventListener('tall', walls)
 // Blocks are only colored where they differ from the precinct around them: in split precincts, and when he shades by a group's share up close
-const dyed = new Map(), setBlock = (g, c) => { if (dyed.get(g) === c) return; c ? dyed.set(g, c) : dyed.delete(g); sm.map.setFeatureState({ source: 'blocks', sourceLayer: 'b', id: g }, { c: c ?? null }); sm.stain('b', g, c ?? null) }
+const setBlock = (g, c) => { if (sm.dye(g, c)) sm.stain('b', g, c ?? null) }
 const deep = any => (any || level === 'block') && byPeople(show.units) && show.place === 'p' && show.base !== 'cvap' && (show.color === 'none' || show.color === 'only') && !hid
 function tintBlock(o, b, off) { const g = o.first + b; setBlock(g, off && !deep() ? undefined : paintOf(off ? P.d[o.u] : o.d[b], o.u, g)) }
 function dye(t) { if (!deep()) return; for (let f = 0; f < t.n; f++) { const g = t.first + f, u = t.units[t.unit[f]]; setBlock(g, paintOf(P.of(u, g), u, g)) } }
 let wasDeep = false
 export function color() {
-  cd = districtColors(); unitTint = unitTints(); if (first) { shown.length = 0; first = false; dyed.clear() } for (let i = 0; i < L.n; i++) tint(i); const d = deep()
-  if (d !== wasDeep) { wasDeep = d; sm.sink(d); sm.map.setLayerZoomRange('units', 0, d ? CLOSE : 24); if (!d) for (const g of [...dyed.keys()]) if (!P.mark[L.bk.of(g)]) setBlock(g) }
+  cd = districtColors(); unitTint = unitTints(); for (let i = 0; i < L.n; i++) tint(i); const d = deep()
+  if (d !== wasDeep) { wasDeep = d; sm.sink(d); sm.map.setLayerZoomRange('units', 0, d ? CLOSE : 24) } if (!d) for (const g of [...sm.dyed.keys()]) if (!P.mark[L.bk.of(g)]) setBlock(g)   // blocks that were colored for an earlier map
   for (const o of P.split.values()) for (let b = 0; b < o.n; b++) tintBlock(o, b); if (d) for (const t of L.bk?.got.values() ?? []) dye(t); legend()
 }
 export function override(f) { cd = f ?? districtColors(); for (let i = 0; i < L.n; i++) tint(i); for (const o of P.split.values()) for (let b = 0; b < o.n; b++) tintBlock(o, b) }
-let serial = 0; const cutShapes = new WeakMap()   // each split precinct's shapes, kept until one of its blocks moves
+let serial = 0; const cutShapes = new WeakMap(), stained = []   // each split precinct's shapes, kept until one of its blocks moves. stained: the ones this stroke has colored
+function cutOut(o) { let w = cutShapes.get(o); if (!w || w.d.some((k, b) => k !== o.d[b])) { const ks = [...new Set(o.d)], t = trace(o.t, v => ks.indexOf(o.d[v]), ks.length); cutShapes.set(o, w = { d: o.d.slice(), l: ks.map((k, j) => ({ k, g: { type: 'MultiPolygon', coordinates: shapeOf(t, j) } })).filter(x => x.g.coordinates.length) }) } return w }
 function pieces() {   // split precincts seen from far out: one shape for each district's part
   const f = []
   for (const o of P.split.values()) {
-    let w = cutShapes.get(o); if (!w || w.d.some((k, b) => k !== o.d[b])) { const ks = [...new Set(o.d)], t = trace(o.t, v => ks.indexOf(o.d[v]), ks.length); cutShapes.set(o, w = { d: o.d.slice(), l: ks.map((k, j) => ({ k, g: { type: 'MultiPolygon', coordinates: shapeOf(t, j) } })).filter(x => x.g.coordinates.length) }) }
-    for (const x of w.l) { const c = paintOf(x.k, o.u, -1); if (x.f?.properties.c !== c) x.f = { type: 'Feature', id: ++serial, properties: { c }, geometry: x.g }; f.push(x.f) }
+    for (const x of cutOut(o).l) { const c = paintOf(x.k, o.u, -1); if (x.f?.properties.c !== c) x.f = { type: 'Feature', id: ++serial, properties: { c }, geometry: x.g }; f.push(x.f) }
   }
-  sm.setChanged('pieces', f)
+  sm.setChanged('pieces', f); stained.length = 0
 }
 // The key for whatever the precincts are shaded by
 export function legend(off) {
@@ -312,7 +366,9 @@ export function refresh(changed) {
   if (!P) return
   remap?.(); if (!changed || show.color !== 'map' || apart) color(); sm.districts(P); pieces()
   // labels sit on the precinct nearest the district's middle, which is quick and never outside it
-  for (const k of changed ?? P.t.keys()) { if (!k) continue; if (!P.t[k].num) { spots.delete(k); continue } let x = 0, y = 0, w = 0; const { area, xy } = L.u, l = []; for (let i = 0; i < L.n; i++) if (P.d[i] === k) { const a = area[i] || 1; l.push(i); x += xy[i * 2] / 1e4 * a; y += xy[i * 2 + 1] / 1e4 * a; w += a } x /= w; y /= w; let b = 1e9, s = -1; for (const i of l) { const z = (xy[i * 2] / 1e4 - x) ** 2 + (xy[i * 2 + 1] / 1e4 - y) ** 2; if (z < b) { b = z; s = i } } spots.set(k, s < 0 ? null : L.at(s)) }
+  const { area, xy } = L.u, N = P.n + 1, X = new Float64Array(N), Y = new Float64Array(N), W = new Float64Array(N), near = new Float64Array(N).fill(1e9), at = new Int32Array(N).fill(-1), want = new Uint8Array(N); for (const k of changed ?? P.t.keys()) if (k) P.t[k].num ? want[k] = 1 : spots.delete(k)
+  if (want.includes(1)) { for (let i = 0; i < L.n; i++) { const k = P.d[i]; if (!want[k]) continue; const a = area[i] || 1; X[k] += xy[i * 2] / 1e4 * a; Y[k] += xy[i * 2 + 1] / 1e4 * a; W[k] += a } for (let i = 0; i < L.n; i++) { const k = P.d[i]; if (!want[k]) continue; const z = (xy[i * 2] / 1e4 - X[k] / W[k]) ** 2 + (xy[i * 2 + 1] / 1e4 - Y[k] / W[k]) ** 2; if (z < near[k]) { near[k] = z; at[k] = i } } }
+  for (const k of changed ?? P.t.keys()) if (want[k]) spots.set(k, at[k] < 0 ? null : L.at(at[k]))
   if (!changed) for (const k of spots.keys()) if (k > P.n || !P.t[k]?.num) spots.delete(k)
   const words = labels(); sm.names(words ? [...spots].map(([k, at]) => ({ t: words(k), at, size: P.t[k].area })) : [])
   $('bYear').textContent = voteShort(); list(); info(); chart(); if (view !== 'map') setView(view)
@@ -382,22 +438,27 @@ $('left').addEventListener('change', e => { const s = e.target.dataset.set, v = 
 function rename(k) { const d = dialog(`<h2>District ${k}</h2><label>Name or number<input id="v" maxlength="12" value="${esc(title(k))}"></label><label>Color<input id="c" type="color" value="${/^#/.test(hue(k)) ? hue(k) : '#888888'}"></label><div class="row"><button class="go1" id="k">Save</button><button data-x>Cancel</button></div>`); d.querySelector('#k').onclick = () => { const v = d.querySelector('#v').value.trim(); v && v !== String(k) ? M.names[k] = v : delete M.names[k]; const c = d.querySelector('#c').value; if (c !== hue(k)) M.colors[k] = c; d.close(); refresh(); soon() } }
 export const voteShort = () => { const y = P.vote.split('_')[0]; return /^\d\d$/.test(y) ? `\u2019${y}` : 'Mix' }
 const voteRows = () => [{ html: 'Votes used for this map', tag: 'p' }, ...(locked2() ? [{ t: ROW, go: newer }] : []), ...ballots().map(k => ({ t: voteName(k), s: howReal(L, k), on: k === P.vote, go: () => setVote(k) })), { t: P.vote.startsWith('mix:') ? 'Change Your Blend\u2026' : 'Build a Blend\u2026', s: P.vote.startsWith('mix:') ? 'in use' : '', cut: true, go: () => kit('blend')() }]
-export function setVote(v) { P.vote = v; if (real) { real.plan.vote = v; real.plan.count(); real.scores = real.plan.scores() } P.count(); refresh(); soon() }
+export function setVote(v) { P.vote = v; today(); P.count(); refresh(); soon() }
 
 // ---- what's under the pointer ----
 let hovering = -1, seenBlock = -1
 export function peek(i, g = -1, p) {   // an outline around this spot, and when precincts are shaded, how it voted
-  if (!P) return; const small = i >= 0 && g >= 0 && level === 'block', big = p && i >= 0 && tool !== 'move' ? rimOf(i) : null; big ? ring1(L, big.k, big.at) : ring1(L, !p || i < 0 || level === 'block' && !small || level === 'county' ? -1 : small ? L.n + g : i)
+  if (!P) return; const small = i >= 0 && g >= 0 && level === 'block', big = p && i >= 0 && tool !== 'move' ? rimOf(i) : null, cut = p ? partOf(i, p) : null; big ? ring1(L, big.k, big.at) : cut?.at ? ring1(L, `part${cut.id}`, cut.at) : ring1(L, !p || i < 0 || level === 'block' && !small || level === 'county' ? -1 : small ? L.n + g : i)
   if (i < 0 || !p || show.units === 'none' || show.color !== 'none' && show.color !== 'only' || hid) return uncard()
   const [vd, vr, vt] = votesOf(L, P.vote, P.shift), w = way(L, show.units, opts()), told = s => { const v = w.value(s); return v === null || show.units === 'lean' ? '' : w.text(v) }, tops = v => show.units === 'all' && v[0] ? [1, 2, 3, 4, 5, 6].map(j => [j, v[j] / v[0]]).sort((a, b) => b[1] - a[1]).filter(q => q[1] > .02).slice(0, 4).map(([j, q]) => `${pct(q * 100, 0)} ${['', 'White', 'Hispanic', 'Black', 'Asian', 'Native', 'Pacific'][j]}`).join(', ') : ''
   if (show.place !== 'p' && !(show.place === 't' && !L.city[i])) {   // the whole county or city, with every district it touches
     const [lists, at] = PLACE[show.place](), l = lists[at[i]], s = a => l.reduce((n, q) => n + a[q], 0), v = sums(w, l), ks = [...new Set(l.flatMap(q => P.mark[q] ? [...P.split.get(q).d] : [P.d[q]]))].filter(Boolean).sort((a, b) => a - b)
     return card({ name: show.place === 'c' ? L.u.counties[at[i]] : L.u.cities[at[i] - 1], sub: voteName(P.vote), d: s(vd), r: s(vr), all: s(vt), pop: s(L.u.pop[0]), va: s(L.u.vap[0]), more: [told(v), tops(v), ks.length === 1 ? `All in district ${esc(title(ks[0]))}` : ks.length ? `In districts ${ks.slice(0, 6).map(k => esc(title(k))).join(', ')}${ks.length > 6 ? ' and more' : ''}` : 'In no district'].filter(Boolean).join('<br>') }, p)
   }
-  const x = small ? pieceOf(g) : null, f = x?.w ?? 1, va = x ? x.v.slice(7) : L.u.vap.map(v => v[i]), k = x ? P.of(i, g) : P.d[i], v = x && byPeople(show.units) && show.base !== 'cvap' ? x.v.slice(show.base === 'pop' ? 0 : 7) : w.need.map(a => a[i])
-  card({ name: x ? blockName(g) : name(i), sub: `${voteName(P.vote)}${aside(L, i, P.vote)}${x ? ', this block\u2019s share' : ''}`, d: vd[i] * f, r: vr[i] * f, all: vt[i] * f, pop: x ? x.v[0] : L.u.pop[0][i], va: va[0], more: [told(v), tops(v), k ? `In district ${esc(title(k))}` : 'In no district'].filter(Boolean).join('<br>') }, p)
+  const x = small ? pieceOf(g) : cut, f = x?.w ?? 1, va = x ? x.v.slice(7) : L.u.vap.map(v => v[i]), k = small && x ? P.of(i, g) : x ? x.k : P.d[i], v = x && byPeople(show.units) && show.base !== 'cvap' ? x.v.slice(show.base === 'pop' ? 0 : 7) : w.need.map(a => a[i])
+  card({ name: small && x ? blockName(g) : x ? `Part of ${name(i)}` : name(i), sub: `${voteName(P.vote)}${aside(L, i, P.vote)}${x ? small ? ', this block\u2019s share' : ', this part\u2019s share' : ''}`, d: vd[i] * f, r: vr[i] * f, all: vt[i] * f, pop: x ? x.v[0] : L.u.pop[0][i], va: va[0], more: [told(v), tops(v), k ? `In district ${esc(title(k))}` : 'In no district'].filter(Boolean).join('<br>') }, p)
 }
-function pickInfo(i) { hovering = i; see(i, seenBlock) }
+function pickInfo(i, p) { hovering = i; see(i, seenBlock, p ? partOf(i, p)?.k : undefined) }
+// The piece of a split precinct under the pointer: its district, its shape, and everyone in it. null for a whole precinct, or where the brush doesn't go piece by piece
+export function partOf(i, p, k) {
+  if (!P || !(i >= 0) || !P.mark[i] || level === 'block' || level === 'county' || wide(i)) return null; const o = P.split.get(i); k ??= pieceAt(i, p); const s = cutShapes.get(o)?.l.find(x => x.k === k), v = new Array(14).fill(0); let w = 0, n = 0
+  o.d.forEach((d, b) => { if (d !== k) return; n++; w += o.w[b]; for (let j = 0; j < 14; j++) v[j] += o.people(b, j) }); return { k, n, of: o.n, w, v, id: s?.f?.id, at: s?.g.coordinates }
+}
 export { name, blockName, limit }
 export const current = () => into
 
@@ -540,7 +601,7 @@ function advanced() {
   const pts = [], V = votesOf(L, P.vote, 0); for (let i = 0; i < L.n; i++) { const t = L.u.vap[0][i], z = V[0][i] + V[1][i]; if (t > 50 && z > 50) pts.push({ x: eig === 'minority' ? 1 - L.u.vap[1][i] / t : L.u.vap[{ hispanic: 2, black: 3, asian: 4, native: 5, pacific: 6 }[eig]][i] / t, y: V[0][i] / z }) } const e = Score.demographicVoting(pts), dots = pts.length > 3000 ? pts.filter((_, i) => i % Math.ceil(pts.length / 3000) === 0) : pts, Y = x => 200 - Math.max(0, Math.min(1, e.slope * x + e.intercept)) * 200
   return `<h2>Advanced</h2><div class="two"><div><h3>${word('curve', 'Seats and votes')}</h3>${plot(line(q.curveR, 'var(--rt)') + line(q.curveD, 'var(--dt)') + `<circle cx="${(w - .25) / .5 * 280}" cy="${200 - q.seatShare * 200}" r="4" fill="var(--ink)"/>`, 'Party\u2019s share of votes, 25% to 75%', 'Share of seats')}<p class="dim">Blue is ${duo.D[1]}, red is ${duo.R[1]}. The dot is this map now.</p></div><div><h3>${word('rank', 'Rank and votes')}</h3>${plot(rk.map(p => `<circle cx="${p.rank * 280}" cy="${200 - p.share * 200}" r="3.5" fill="${p.share > .5 ? 'var(--dt)' : 'var(--rt)'}"/>`).join(''), `Districts, least to most ${duo.D[1]}`, `${duo.D[1]} share`)}</div><div class="scroll"><h3>Bias</h3><table>${[[word('egap', 'Efficiency gap'), f(q.efficiencyGap)], [word('egap2', 'Efficiency gap, counted votes'), f(eg)], [word('mm', 'Mean\u2013median'), f(q.meanMedian)], [word('decl', 'Declination'), f(q.declination, 1, '\u00B0')], [word('sbias', 'Seats bias'), f(q.seatsBias)], [word('vbias', 'Votes bias'), f(q.votesBias)], [word('gbias', 'Geometric seats bias'), f(q.geometricBias)], [word('sym', 'Global symmetry'), f(q.symmetry)], [word('prop', 'Proportional'), f(q.proportional)], [word('tbias', 'Turnout bias'), f(q.turnoutBias)], [word('lop', 'Lopsided outcomes'), f(q.lopsided)], [word('gamma', 'Gamma'), f(q.gamma)]].map(([n, v]) => `<tr><td>${n}${v}</tr>`).join('')}</table></div><div class="scroll"><h3>Responsiveness</h3><table>${[[word('resp', 'Responsiveness'), q.responsiveness], [word('bonus', 'Winner\u2019s bonus'), q.winnersBonus], [word('inverse', 'Minimal inverse'), q.minimalInverse], [word('rd', 'Responsive districts'), q.responsiveDistricts], [word('likely', `Likely ${duo.D[1]} seats`), q.likelySeats], [word('proportionality', 'Seats in proportion to votes'), q.proportionalSeats], [word('comp', 'Competitive, 45% to 55%'), q.competitiveCount]].map(([n, v]) => `<tr><td>${n}${g(v)}</tr>`).join('')}</table></div><div><h3>${word('rpv', 'How groups voted')}</h3><select id="eigrp" aria-label="Group" style="max-width:220px">${GN.map(([k, n]) => `<option value="${k}" ${k === eig ? 'selected' : ''}>${n}</option>`).join('')}</select>${plot(dots.map(p => `<circle cx="${(p.x * 280).toFixed(1)}" cy="${(200 - p.y * 200).toFixed(1)}" r="1.4" fill="#d9a066" opacity=".45"/>`).join('') + `<path d="M0 ${Y(0)}L280 ${Y(1)}" stroke="var(--ink)" stroke-width="2"/>`, 'Group\u2019s share of voting-age people', `${duo.D[1]} share`)}<p class="dim">The straight line reaches ${pct(Math.max(0, Math.min(1, e.support)) * 100, 0)} at 100%, give or take ${pct(e.error * 200, 1)}. It explains ${pct(e.r2 * 100, 0)} of the variation. Courts ask for more than this.</p></div></div>`
 }
-const slideBy = n => { P.shift = Math.round(Math.max(-60, Math.min(60, n)) * 100) / 100; P.count(); refresh(); soon() }
+const slideBy = n => { P.shift = Math.round(Math.max(-60, Math.min(60, n)) * 100) / 100; today(); P.count(); refresh(); soon() }
 function shiftRows() {
   const both = 'display:inline-block;width:auto;min-height:44px;border:0', real0 = () => { const s = P.shift; P.shift = 0; P.count(); const v = P.statewide().v * 200 - 100, m = P.t.slice(1).map(x => x.m).sort((a, b) => a - b); P.shift = s; P.count(); return [v, m] }
   const tip = () => { const [, m] = real0(), d = m.filter(x => x > 0).length, n = Math.floor(m.length / 2) + 1; return d >= n ? m[m.length - n] : m[n - 1] }

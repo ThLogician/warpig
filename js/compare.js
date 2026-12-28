@@ -46,7 +46,7 @@ export function html() {
 <div class="top" style="margin-top:18px"><h3>Where the people of \u201C${esc(o.name)}\u201D went</h3><button data-c="moved">Save as CSV</button></div><div class="scroll"><table><tr><th>Old district<th>Kept together<th style="text-align:left">Now in</tr>${old}</table></div>`
 }
 async function swap() {   // draw on the other map, and compare it with this one
-  const o = others[on], rec = await maps.one(o.v.slice(2)); if (!rec) return; const me = 'm:' + dr.M.id, rest = others.filter(x => x !== o).map(x => x.v); await dr.stored(); await startDraw({ map: rec, kept: true }); await ready(); await add(me); for (const v of rest) await add(v); on = 0; lines(); dr.setView('compare'); say(`Now drawing \u201C${rec.name}\u201D`)
+  const o = others[on], rec = await maps.one(o.v.slice(2)); if (!rec) return; const me = 'm:' + dr.M.id, rest = others.filter(x => x !== o).map(x => x.v); await dr.stored(); await startDraw({ map: rec, kept: true }); if (dr.M !== rec) return; await ready(); await add(me); for (const v of rest) await add(v); on = 0; lines(); dr.setView('compare'); say(`Now drawing \u201C${rec.name}\u201D`)
 }
 function moved() {   // who went where, as a table for a spreadsheet
   const { P, M } = dr, o = others[on], q = o.plan, { share, to } = flow(P, q), c = v => /[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v, r = ['Old district,New district,People,Share of old district %,Share of new district %,Moved']

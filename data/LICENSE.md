@@ -75,9 +75,11 @@ What was changed: everything was put in one format by state, seat and year, and 
 | `votes/H1976.json` to `votes/H2024.json` | MIT Election Data and Science Lab, *U.S. House 1976–2024*, version 15 (https://doi.org/10.7910/DVN/IG0UN2), CC0, with corrections (below) |
 | `lines/2026.json` | US Census Bureau, TIGER/Line 2026, 120th Congress: the nine states that voted on new lines in 2026 |
 | The rest of `lines/` | Jeffrey B. Lewis, Brandon DeVine, Lincoln Pitcher and Kenneth C. Martis, *Digital Boundary Definitions of United States Congressional Districts, 1789–2012*, and updates. https://cdmaps.polisci.ucla.edu |
+| `flat/` | The 435 districts of 2024 and of 2026 from `lines/`, laid flat for the national map |
 | `official/` | US Census Bureau, Block Equivalency Files for the 118th, 119th and 120th Congresses and for state legislatures |
 | `people/` | US Census Bureau: 2020 population of every county, city, town and census-designated place. Counties are added up from `units/`, so they match it |
-| `states.json`, `counties.json`, `seats.json`, `towns.json` | US Census Bureau |
+| `states.json`, `us.json`, `counties.json`, `seats.json`, `towns.json` | US Census Bureau |
+| `looks/` | WarPig's own pictures of its map looks, on Virginia's districts |
 | `roads/` | US Census Bureau, TIGER/Line 2025, primary and secondary roads. Stretches with several names were joined, and shapes are simplified by about four meters |
 | `water/` | US Census Bureau, and Natural Earth for rivers outside Virginia |
 | `relief.webp`, `terrain/` | Mapterhorn, from US Geological Survey and other open terrain. https://mapterhorn.com/attribution |

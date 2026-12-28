@@ -40,17 +40,19 @@ const RAMP = [[0, '#2c5a44'], [.03, '#3f7350'], [.09, '#6f955b'], [.18, '#a9a866
 const RISE = k => ['interpolate', ['linear'], ['zoom'], 13, ['*', 1.9, ['get', k]], 15.2, ['*', 1.15, ['get', k]], 16.5, ['get', k]]
 const light = () => S.set.quality === 'light' || S.set.quality === 'auto' && slow > 0
 const ratio = () => Math.min(devicePixelRatio || 1, light() ? 1 : S.set.quality === 'full' ? 3 : 2)
+const crisp = () => { const r = ratio(); if (map.getPixelRatio() !== r) map.setPixelRatio(r) }   // setting it starts the whole picture over, so only when it's new
 let going; export const setup = () => going ??= build().catch(e => { going = null; map = null; throw e })   // once, even when two parts ask at the same moment
+const born = m => { map = m }   // until its style is in, a map refuses nearly everything, so nobody else sees it before then
 async function build() {
   shipped = new Set(await load('data/terrain/index.json'))
   const src = data => ({ type: 'geojson', data: data ?? EMPTY, tolerance: .2, buffer: 64 })
-  map = new gl.Map({
+  const map = new gl.Map({
     container: 'map', interactive: false, attributionControl: false, maxPitch: 78, fadeDuration: 0, pixelRatio: ratio(), canvasContextAttributes: { antialias: false, preserveDrawingBuffer: false }, center: [-79, 37.7], zoom: 6, renderWorldCopies: false,
     style: {
       version: 8, 'font-faces': FONTS, sources: {
         dem: { type: 'raster-dem', tiles: ['dem://{z}-{x}-{y}'], tileSize: 512, encoding: 'terrarium', maxzoom: 13, minzoom: 2 }, hills: { type: 'raster-dem', tiles: ['dem://{z}-{x}-{y}'], tileSize: 512, encoding: 'terrarium', maxzoom: 14, minzoom: 2 },
         topo: { type: 'raster', tiles: ['topo://{z}-{x}-{y}/001'], tileSize: 512, minzoom: 2, maxzoom: 14 }, water: src(), towns: src(), cnames: src(), pins: src(), dots: src(),
-        land: src(), area: { ...src(), promoteId: 'd' }, units: cut('u', '-', 0), blocks: cut('b', '-', 0, { minzoom: 12 }), dist: cut('d', '-', 0), seats: cut('a', '-', 0), pieces: src(), land2: src(), mask2: src(), lines: src(), mask: src(), extra: src(), spot: src(), other: src(), names: src(), house: cut('h', '-', 0, { minzoom: 13 }), pop: src(), counts: cut('n', '-', 0, { minzoom: 12 }) },
+        land: src(), area: { ...src(), promoteId: 'd' }, units: cut('u', '-', 0), blocks: cut('b', '-', 0, { minzoom: 12 }), dist: cut('d', '-', 0), seats: cut('a', '-', 0), pieces: src(), land2: src(), mask2: src(), mask: src(), extra: src(), spot: src(), other: src(), names: src(), house: cut('h', '-', 0, { minzoom: 13 }), pop: src(), counts: cut('n', '-', 0, { minzoom: 12 }) },
       layers: [
         { id: 'bg', type: 'background', paint: { 'background-color': '#000' } },
         { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': '#6f7178', 'fill-antialias': false } }, { id: 'land2', type: 'fill', source: 'land2', minzoom: SOON, paint: { 'fill-color': '#6f7178', 'fill-antialias': false } },
@@ -58,7 +60,7 @@ async function build() {
         { id: 'area', type: 'fill', source: 'area', paint: { 'fill-color': ['coalesce', ['feature-state', 'c'], '#6C6E74'], 'fill-opacity': .78, 'fill-antialias': false } },
         { id: 'seats', type: 'fill', source: 'seats', 'source-layer': 'a', minzoom: SOON, layout: { visibility: 'none' }, paint: { 'fill-color': ['coalesce', ['feature-state', 'c'], '#6C6E74'], 'fill-opacity': .78, 'fill-antialias': false } },
         { id: 'units', type: 'fill', source: 'units', 'source-layer': 'p', layout: { visibility: 'none' }, paint: { 'fill-color': ['coalesce', ['feature-state', 'c'], '#6C6E74'], 'fill-opacity': .78, 'fill-antialias': false } },
-        { id: 'pieces', type: 'fill', source: 'pieces', maxzoom: 12, layout: { visibility: 'none' }, paint: { 'fill-color': ['get', 'c'], 'fill-opacity': .78, 'fill-antialias': false } },
+        { id: 'pieces', type: 'fill', source: 'pieces', maxzoom: 12, layout: { visibility: 'none' }, paint: { 'fill-color': ['coalesce', ['feature-state', 'c'], ['get', 'c']], 'fill-opacity': .78, 'fill-antialias': false } },
         { id: 'blocks', type: 'fill', source: 'blocks', 'source-layer': 'b', minzoom: 12, layout: { visibility: 'none' }, paint: { 'fill-color': ['coalesce', ['feature-state', 'c'], 'rgba(0,0,0,0)'], 'fill-opacity': .78, 'fill-antialias': false } },
         { id: 'hills', type: 'hillshade', source: 'hills', paint: { 'hillshade-exaggeration': .85, 'hillshade-shadow-color': 'rgba(0,0,0,.75)', 'hillshade-highlight-color': 'rgba(255,255,255,.5)', 'hillshade-accent-color': 'rgba(0,0,0,.35)' } },
         { id: 'flip', type: 'fill', source: 'area', filter: ['==', ['get', 'd'], -1], paint: { 'fill-pattern': 'flip' } }, { id: 'flip2', type: 'fill', source: 'seats', 'source-layer': 'a', minzoom: SOON, layout: { visibility: 'none' }, filter: ['==', ['id'], -1], paint: { 'fill-pattern': 'flip' } },
@@ -74,8 +76,8 @@ async function build() {
         { id: 'city', type: 'line', source: 'units', 'source-layer': 't', layout: { visibility: 'none', 'line-join': 'round' }, paint: { 'line-color': '#ffe9c4', 'line-opacity': .75, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.1, 14, 2] } },
         { id: 'extra', type: 'line', source: 'extra', paint: { 'line-color': '#fff', 'line-width': 1.6 } },
         { id: 'spot2', type: 'line', source: 'spot', layout: { 'line-join': 'round' }, paint: { 'line-color': '#000', 'line-opacity': .55, 'line-width': 4.5 } }, { id: 'spot', type: 'line', source: 'spot', layout: { 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 2 } },
-        { id: 'glow', type: 'line', source: 'lines', layout: { visibility: 'none', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 8, 'line-blur': 6, 'line-opacity': .7 } },
-        { id: 'lines', type: 'line', source: 'lines', layout: { 'line-join': 'round' }, paint: { 'line-color': '#101116', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.8, 10, 3.6] } },
+        { id: 'glow', type: 'line', source: 'area', layout: { visibility: 'none', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 8, 'line-blur': 6, 'line-opacity': .7 } },
+        { id: 'lines', type: 'line', source: 'area', layout: { 'line-join': 'round' }, paint: { 'line-color': '#101116', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.8, 10, 3.6] } },
         { id: 'dglow', type: 'line', source: 'dist', 'source-layer': 'd', layout: { visibility: 'none', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 8, 'line-blur': 6, 'line-opacity': .7 } },
         { id: 'dist', type: 'line', source: 'dist', 'source-layer': 'd', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#101116', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.8, 10, 3.6] } },
         { id: 'other', type: 'line', source: 'other', layout: { 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 2.2, 'line-dasharray': [2.5, 1.6] } },
@@ -90,11 +92,17 @@ async function build() {
       ],
     },
   })
+  // Being told what it already knows would still make the map draw everything again, so it only hears what's new
+  const alike = (a, b) => a === b || a !== null && b !== null && typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b), only = (name, is) => { const f = map[name]; map[name] = (...a) => map.getLayer(a[0]) && is(...a) ? map : f.apply(map, a) }
+  only('setPaintProperty', (l, p, v) => alike(map.getPaintProperty(l, p) ?? null, v ?? null)); only('setLayoutProperty', (l, p, v) => alike(map.getLayoutProperty(l, p) ?? (p === 'visibility' ? 'visible' : null), v ?? null)); only('setFilter', (l, f) => alike(map.getFilter(l) ?? null, f ?? null)); only('setLayerZoomRange', (l, a, b) => { const q = map.getLayer(l); return (q.minzoom ?? 0) === a && (q.maxzoom ?? 24) === b })
+  // Once in a long while two changes to a tile cross on the way, and it names a feature it no longer has. Then nothing is there for now, and the tile is asked for again
+  const query = map.queryRenderedFeatures; map.queryRenderedFeatures = (at, o) => { try { return query.call(map, at, o) } catch { for (const l of o?.layers ?? []) fresh1(map.getLayer(l)?.source); map._update(); return [] } }
   map.getCanvas().addEventListener('webglcontextrestored', () => dispatchEvent(new Event('revive')))   // see app.js: the map comes back, but its colors don't
   map.on('error', e => { if (location.search.includes('test')) console.log('MAP', e.error?.message); const t = e.tile?.tileID?.canonical; if (e.sourceId === 'streets' && stumble(t)) return; miss(e.sourceId, t); sorry(e.sourceId) })                 // a missing tile keeps the coarser one on screen
   const type = Promise.all(['700 34px Cabin', '400 25px Cabin'].map(f => document.fonts.load(f))).catch(() => 0)
   map.setMissingStyleImageResolver(async n => { await type; if (map.hasImage(n)) return; if (n === 'hatch') { const s = 18, d = new Uint8Array(s * s * 4); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const a = (x + s - y) % s; if (a < 3) d.set([255, 207, 122, a === 1 ? 210 : 105], (y * s + x) * 4) } map.addImage(n, { width: s, height: s, data: d }, { pixelRatio: 2 }) } else if (n === 'flip') { const s = 16, d = new Uint8Array(s * s * 4); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if ((x + y) % s < s / 2) d[(y * s + x) * 4 + 3] = 75; map.addImage(n, { width: s, height: s, data: d }, { pixelRatio: 2 }) } else if (/^(shield|poi)-/.test(n)) { const p = await street.icon(n, dark()); if (!map.hasImage(n)) map.addImage(n, p, { pixelRatio: 3 }) } else if (n[1] === ':') map.addImage(n, tag(n.slice(2), n[0]), { pixelRatio: 2 }) })
-  await new Promise(r => map.once('style.load', r))
+  const box = $('state'), brush = map.getCanvas().getContext('webgl2'); map.on('render', () => { if (box.classList.contains('wings')) brush?.flush() })   // out of sight, nothing pushes the drawing on to the graphics chip, and it would all pile up for the moment he opens a state
+  await new Promise(r => map.once('style.load', r)); born(map)
   map.on('sourcedata', e => { if (e.tile && e.sourceId === 'streets') { slips = 0; came = true } if (due.size && due.has(e.sourceId)) settle(e.sourceId); if (exact && !close && (e.sourceId === 'seats' || e.sourceId === 'dist')) take() }); map.on('idle', () => { for (const k of [...due.keys()]) settle(k); take() })
   let z0 = 0; map.on('zoom', () => { const z = map.getZoom(); if (close && z0 < NEAR && z >= NEAR && !landed()) { close = false; veil() } z0 = z })
   const el = $('map')
@@ -104,16 +112,16 @@ async function build() {
     hold: p => on.hold?.(p), hover: p => { on.hover?.(p); here(p) }, leave: () => { on.leave?.(); $('alt').textContent = '' }, kind: k => on.kind?.(k), settle: () => {},
   }, { drawing: false, twoFingers: S.set.move === 'two', swipe: S.set.swipe })
   new ResizeObserver(() => map.resize()).observe(el); let seenAt; map.on('moveend', () => { if (measuring) return; const k = `${map.getZoom().toFixed(2)} ${map.getBearing().toFixed()} ${map.getPitch().toFixed()}`; if (k !== seenAt) { seenAt = k; if (labels.length < 20) spread() } })
-  map.on('moveend', () => { if (!measuring) glance() }); map.on('idle', () => { if (fresh) search() }); meter()
+  map.on('moveend', () => { if (!measuring) { glance(); enough() } }); map.on('idle', () => { if (fresh) search() }); meter()
 }
 // 3D asks a lot of a small computer. If frames keep coming late, the picture gets softer, then only the bigger buildings stay. When they come on time again, the detail returns.
 export const strain = () => slow
 function meter() {
-  let busy = 16, good = 0, tries = 2, waiting = false, last = 0; const step = by => { slow += by; busy = 16; good = 0; map.setPixelRatio(ratio()); thin(); if (by > 0 && slow === 2 && tall) say('Showing the bigger buildings, so the map stays smooth') }
+  let busy = 16, good = 0, tries = 2, waiting = false, last = 0; const step = by => { slow += by; busy = 16; good = 0; crisp(); thin(); if (by > 0 && slow === 2 && tall) say('Showing the bigger buildings, so the map stays smooth') }
   map.on('render', () => {   // from one frame to the very next, so a pause between strokes doesn't look like a slow computer
     if (!three || waiting || S.set.quality !== 'auto') return; const t = document.timeline.currentTime, steady = t - last < 60; last = t; waiting = true
     requestAnimationFrame(now => {
-      waiting = false; const d = now - t; if (document.hidden || d > 900 || d > 34 && !map.areTilesLoaded()) return   // out of sight, or busy opening new land, which passes
+      waiting = false; const d = now - t; if (away() || d > 900 || d > 34 && !map.areTilesLoaded()) return   // out of sight, or busy opening new land, which passes
       busy = busy * .94 + d * .06; if (busy > [55, 65, 90][slow]) step(1); else if (busy > 30) good = 0; else if (steady && busy < 24 && slow && tries && ++good > 240) { tries--; step(-1) }
     })
   })
@@ -121,7 +129,8 @@ function meter() {
 // A piece of the map that didn't arrive is asked for again, a little later each time, and right away when the internet comes back
 const missed = new Map(); let later = 0, waits = 0, since = 0
 const NAMED = { streets: 'Streets', house: 'Buildings', counts: 'Block numbers' }
-function sorry(k) { if (!NAMED[k] || lost) return; lost = true; say(NAMED[k] + (navigator.onLine ? ' didn\u2019t load. Trying again\u2026' : ' need the internet the first time you look somewhere')); setTimeout(() => { lost = false }, 6e4) }
+const away = () => document.hidden || !$('map').clientWidth || $('state').classList.contains('wings')   // nobody is looking at this map right now
+function sorry(k) { if (!NAMED[k] || lost || away()) return; lost = true; say(NAMED[k] + (navigator.onLine ? ' didn\u2019t load. Trying again\u2026' : ' need the internet the first time you look somewhere')); setTimeout(() => { lost = false }, 6e4) }
 function miss(k, t) {
   if (!k || !t) return; const l = missed.get(k) ?? missed.set(k, new Map()).get(k); l.set(`${t.z}/${t.x}/${t.y}`, { z: t.z, x: t.x, y: t.y })
   if (Date.now() - since > 12e4) waits = 0; since = Date.now(); if (!later && waits < 6) later = setTimeout(retry, 2500 * 2 ** waits++)
@@ -145,16 +154,28 @@ function tag(t, k) {
 }
 export const size = g => { let t = 0; for (const p of g.type === 'Polygon' ? [g.coordinates] : g.coordinates) { const r = p[0]; let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1]; t += Math.abs(a) } return t }
 // A good spot for a label: the point inside the shape that is farthest from its edges
-export function spot(g) {
+const spotted = new WeakMap(); export const spot = g => { if (!spotted.has(g)) spotted.set(g, inside(g)); return spotted.get(g) }
+function inside(g) {
   let best = null, size = 0; const polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates
   for (const p of polys) { let a = 0; const r = p[0]; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1]; if (Math.abs(a) > size) { size = Math.abs(a); best = r } }
   if (!best) return null
-  const step = Math.max(1, Math.floor(best.length / 220)), r = best.filter((_, i) => i % step === 0), xs = r.map(p => p[0]), ys = r.map(p => p[1]), [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], k = Math.cos((y0 + y1) / 2 * Math.PI / 180)
-  let top = [-1, (x0 + x1) / 2, (y0 + y1) / 2]
-  const test = (x, y) => { let inside = false, d = 1e9; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [ax, ay] = r[j], [bx, by] = r[i]; if (ay > y !== by > y && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside; const ux = (bx - ax) * k, uy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * k * ux + (y - ay) * uy) / (ux * ux + uy * uy || 1))); d = Math.min(d, ((x - ax) * k - ux * t) ** 2 + (y - ay - uy * t) ** 2) } if (inside && d > top[0]) top = [d, x, y] }
-  const n = 12, w = (x1 - x0) / n, h = (y1 - y0) / n
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) test(x0 + w * (i + .5), y0 + h * (j + .5))
-  const [, cx, cy] = top; for (let i = -2; i < 3; i++) for (let j = -2; j < 3; j++) test(cx + w * i / 5, cy + h * j / 5)
+  const step = Math.max(1, Math.floor(best.length / 220)), r = best.filter((_, i) => i % step === 0), m = r.length; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const [x, y] of r) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+  const k = Math.cos((y0 + y1) / 2 * Math.PI / 180), ax = new Float64Array(m), ay = new Float64Array(m), ux = new Float64Array(m), uy = new Float64Array(m), len = new Float64Array(m); for (let i = 0, j = m - 1; i < m; j = i++) { ax[i] = r[j][0]; ay[i] = r[j][1]; ux[i] = (r[i][0] - r[j][0]) * k; uy[i] = r[i][1] - r[j][1]; len[i] = ux[i] * ux[i] + uy[i] * uy[i] || 1 }
+  // How far from the edge a point is, squared. It stops at the first edge that's closer than the best point so far, and begins with the one that settled the last point
+  let top = [-1, (x0 + x1) / 2, (y0 + y1) / 2], last = 0; const test = (x, y) => {
+    let d = 1e9; for (let n = 0, i = last; n < m; n++, i = i + 1 === m ? 0 : i + 1) { const p = (x - ax[i]) * k, q = y - ay[i]; let s = (p * ux[i] + q * uy[i]) / len[i]; s = s < 0 ? 0 : s > 1 ? 1 : s; const u = p - ux[i] * s, v = q - uy[i] * s, e = u * u + v * v; if (e < d) { d = e; if (d <= top[0]) { last = i; return d } } }
+    let hit = false; for (let i = 0, j = m - 1; i < m; j = i++) { const [px, py] = r[j], [qx, qy] = r[i]; if (py > y !== qy > y && x < (qx - px) * (y - py) / (qy - py) + px) hit = !hit } if (!hit) return -d; if (d > top[0]) top = [d, x, y]; return d
+  }
+  // A grid of points. One that couldn't beat the best, or must be outside, going by how far its neighbors are from the edge, isn't tried
+  const grid = (n, at, dx, dy) => {
+    const near = new Float64Array(n * n), out = new Float64Array(n * n), side = Math.hypot(dx * k, dy), by = [[0, 1, Math.abs(dy)], [1, 0, Math.abs(dx * k)], [1, 1, side], [1, -1, side]]
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const c = i * n + j, most = Math.sqrt(top[0] > 0 ? top[0] : 0) * (1 - 1e-9); let skip = false; near[c] = Infinity
+      for (const [a, b, far] of by) { const p = i - a, q = j - b; if (p < 0 || q < 0 || q >= n) continue; const o = p * n + q, clear = out[o] * (1 - 1e-9) - far; if (clear > out[c]) out[c] = clear; near[c] = Math.min(near[c], near[o] + far); if (clear > 0 || near[c] < most) skip = true }
+      if (!skip) { const d = test(...at(i, j)), s = Math.sqrt(Math.abs(d)); near[c] = s; out[c] = d < 0 ? s : 0 }
+    }
+  }
+  const n = 12, w = (x1 - x0) / n, h = (y1 - y0) / n; grid(n, (i, j) => [x0 + w * (i + .5), y0 + h * (j + .5)], w, h); const [, cx, cy] = top; grid(5, (i, j) => [cx + w * (i - 2) / 5, cy + h * (j - 2) / 5], w / 5, h / 5)
   return [top[1], top[2]]
 }
 const given = new Map()
@@ -165,6 +186,11 @@ export function setChanged(k, l) {
   const s = map.getSource(k), old = had.get(s), now = new Set(l.map(f => f.id)); if (!s) return; had.set(s, now); if (!old) return s.setData({ type: 'FeatureCollection', features: l })
   const remove = [...old].filter(id => !now.has(id)), add = l.filter(f => !old.has(f.id)); if (remove.length || add.length) s.updateData({ remove, add })
 }
+// What color each precinct and each block is wearing right now. Asking for the one it has costs nothing
+export const inks = [], dyed = new Map()
+export const ink = (i, c) => inks[i] !== c && (inks[i] = c, map.setFeatureState({ source: 'units', sourceLayer: 'p', id: i }, { c }), true)
+export const dye = (g, c) => dyed.get(g) !== c && (c ? dyed.set(g, c) : dyed.delete(g), map.setFeatureState({ source: 'blocks', sourceLayer: 'b', id: g }, { c: c ?? null }), true)
+export const tintPiece = (id, c) => map.setFeatureState({ source: 'pieces', id }, { c })   // one piece of a split precinct, while the brush is still down
 // ---- custom layers: his own files and other maps, see-through, above everything he paints ----
 // l: the layers, top one first. Each has { id, geo, on, c, w, d, s, f, own }. Its shapes carry k: f a filled shape, l a line, p a landmark, t a label
 let held = []
@@ -190,6 +216,7 @@ export function tops(l) {
 }
 // District numbers. In a small state they're nudged apart so none hides another. In a crowded one, the largest districts keep theirs until he zooms in.
 let labels = []
+export async function stencil(l, breathe, still) { for (const t of l) { await breathe(); if (!still()) return; if (!map.hasImage('n:' + t)) map.addImage('n:' + t, tag(t, 'n'), { pixelRatio: 2 }) } }   // ahead of time
 export const names = list => { labels = list.filter(x => x.at); map.setLayoutProperty('names', 'icon-allow-overlap', labels.length < 20); spread() }
 function spread() {
   const few = labels.length < 20, p = labels.map(l => { const q = map.project(l.at); return { x: q.x, y: q.y, w: 7 + 4.6 * big() * String(l.t).length, still: q } }), high = 19 * big()
@@ -200,8 +227,8 @@ let counties
 // ---- the state's own shapes: precincts, blocks, county and district lines ----
 let shown = '-', turn = 0
 // The map library ignores a new address for any tile still on its way, so a new one waits until the last ones have landed
-const due = new Map(), settle = k => { if (due.has(k) && map.isSourceLoaded(k)) { const u = due.get(k); due.delete(k); map.getSource(k).setTiles([u]) } }, swap = (k, u) => { due.set(k, u + '/{z}/{x}/{y}'); settle(k) }
-export function ground(st) { if (shown === st) return; shown = st; for (const [s, l] of [['units', 'p'], ['blocks', 'b']]) map.removeFeatureState({ source: s, sourceLayer: l }); swap('units', `wp://u/${st}/0`); swap('blocks', `wp://b/${st}/0`); swap('counts', `wp://n/${st}/0`); swap('dist', 'wp://d/-/0'); plots() }
+const fresh1 = k => map.style.tileManagers[k]?.clearTiles(), due = new Map(), settle = k => { if (due.has(k) && map.isSourceLoaded(k)) { const u = due.get(k); due.delete(k); map.getSource(k).setTiles([u]) } }, swap = (k, u) => { due.set(k, u + '/{z}/{x}/{y}'); settle(k) }
+export function ground(st) { if (shown === st) return; shown = st; if (ghost) { ghost = false; for (const k of ['units', 'pieces']) { see(k, false); map.setPaintProperty(k, 'fill-opacity', full.area) } rule() } for (const [s, l] of [['units', 'p'], ['blocks', 'b']]) map.removeFeatureState({ source: s, sourceLayer: l }); inks.length = 0; dyed.clear(); for (const k of ['units', 'blocks', 'counts', 'dist']) fresh1(k); swap('units', `wp://u/${st}/0`); swap('blocks', `wp://b/${st}/0`); swap('counts', `wp://n/${st}/0`); swap('dist', 'wp://d/-/0'); plots() }
 export const places = (st, place) => shapes({ do: 'place', st, place }).then(() => { if (shown === st) swap('units', `wp://u/${st}/${++turn}`) })
 export function districts(P) {   // hand the worker who is in which district, then ask for fresh lines
   if (!P) return swap('dist', `wp://d/-/${++turn}`); assign(P.L.st, P.d.slice(), [...P.split.values()].map(o => ({ u: o.u, d: o.d.slice() }))); swap('dist', `wp://d/${P.L.st}/${++turn}`); let k = P.split.size; for (const u of P.split.keys()) k = (k * 31 + u) % 1e9; if (k !== torn) { torn = k; plots() }
@@ -221,17 +248,29 @@ export function precise(st, d, split, edge) {
 }
 export const colored = () => exact && close && map.getZoom() >= NEAR ? ['seats'] : ['area']   // which layer's colors he's looking at
 const glide = () => { if (!exact) return; close = false; veil(); working() }   // a flight moves faster than exact shapes can load, so it keeps the light ones
-export const paint = (d, k) => { const c = hair(k, +d || 0); map.setFeatureState({ source: 'area', id: d }, { c }); map.setFeatureState({ source: 'seats', sourceLayer: 'a', id: d }, { c }) }
-export const see = (l, v) => map.setLayoutProperty(l, 'visibility', v ? 'visible' : 'none')
+const worn1 = new Map(); export const paint = (d, k) => { const c = hair(k, +d || 0); if (worn1.get(d) === c) return; worn1.set(d, c); map.setFeatureState({ source: 'area', id: d }, { c }); map.setFeatureState({ source: 'seats', sourceLayer: 'a', id: d }, { c }) }
+export const see = (l, v) => { if (ghost && l === 'units') { ghost = false; for (const k of ['units', 'pieces']) map.setPaintProperty(k, 'fill-opacity', full.area); if (!v) see('pieces', false); rule() } map.setLayoutProperty(l, 'visibility', v ? 'visible' : 'none') }
+// Precincts and their borders can load before he needs them: the layers are there, but perfectly clear. Whoever shows or hides precincts next ends it
+let ghost = false, fineO = 0
+export function ghosts() { if (ghost) return; for (const k of ['units', 'pieces']) { map.setPaintProperty(k, 'fill-opacity', 0); see(k, true) } ghost = true; rule() }
+// Precincts go away, unless they're already only waiting. From close in, waiting would mean loading more and more of them, so it ends
+export const unseen = () => { if (!ghost) for (const k of ['units', 'pieces']) see(k, false) }
+const enough = () => { if (ghost && home && map.getZoom() > home.zoom + 1.6) see('units', false) }
+// The worker works out a map's district lines before it's opened
+export const rehearse = P => shapes({ do: 'warm', st: P.L.st, d: P.d.slice(), split: [...P.split.values()].map(o => ({ u: o.u, d: o.d.slice() })) }).catch(() => 0)
+let lain = null
 export function land(shape) {   // everything outside this outline goes dark
-  set('land', { type: 'Feature', properties: {}, geometry: shape }); set('mask', outside(shape))
+  if (lain === shape) return; lain = shape; set('land', { type: 'Feature', properties: {}, geometry: shape }); set('mask', outside(shape))
 }
 const outside = g => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-200, -5], [10, -5], [10, 80], [-200, 80], [-200, -5]].map(([x, y]) => [Math.max(-179.99, x), y]), ...(g.type === 'Polygon' ? [g.coordinates] : g.coordinates).map(p => p[0]).filter(r => r.length > 3)] } })
 export function fit(shape, st, ms = 0) {   // frame the real outline as it will sit on screen, not just its box
-  const polys = shape.type === 'Polygon' ? [shape.coordinates] : shape.coordinates, pts = []
-  for (const p of polys) for (let i = 0; i < p[0].length; i += p[0].length > 400 ? 5 : 1) { const [x, y] = p[0][i]; if (!(st === 'AK' && x > 0) && !(st === 'HI' && x < -161)) { const m = gl.MercatorCoordinate.fromLngLat([x, y]); pts.push([m.x, m.y]) } }
-  const xs = pts.map(p => p[0]); const mid = (xs.reduce((a, b) => Math.min(a, b), 9) + xs.reduce((a, b) => Math.max(a, b), -9)) / 2
-  now = st; home = { pts, zoom: 0, few: pts.filter((_, i) => i % Math.ceil(pts.length / 260) === 0).map(([x, y]) => new gl.MercatorCoordinate(x, y).toLngLat()), tilt: st === 'AK' || st === 'HI' ? 0 : (mid * 360 - 180 + 96) * .6 }; look(); goHome(ms); around(st); if (low) map.getSource('streets')?.setTiles([`wp://r/${st}/0/{z}/{x}/{y}`])
+  let k = corners.get(shape); if (!k) corners.set(shape, k = measure(shape, st)); const { pts, few, mid } = k
+  now = st; home = { pts, zoom: 0, few, tilt: st === 'AK' || st === 'HI' ? 0 : (mid * 360 - 180 + 96) * .6 }; if ($('map').clientWidth) goHome(ms); else look(); around(st); if (low) map.getSource('streets')?.setTiles([`wp://r/${st}/0/{z}/{x}/{y}`])
+}
+const corners = new WeakMap(); function measure(shape, st) {   // pts: the corners of the tightest shape around the state, which is all that turning and framing it needs. few: a spread of points along its edge
+  const all = []; for (const p of shape.type === 'Polygon' ? [shape.coordinates] : shape.coordinates) for (let i = 0; i < p[0].length; i += p[0].length > 400 ? 5 : 1) { const [x, y] = p[0][i]; if (!(st === 'AK' && x > 0) && !(st === 'HI' && x < -161)) all.push([x / 360 + .5, (180 - 180 / Math.PI * Math.log(Math.tan(Math.PI / 4 + y * Math.PI / 360))) / 360]) }
+  const step = Math.ceil(all.length / 260), few = all.filter((_, i) => i % step === 0).map(([x, y]) => new gl.MercatorCoordinate(x, y).toLngLat()), l = all.sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = l => { const h = []; for (const p of l) { while (h.length > 1) { const a = h.at(-2), b = h.at(-1); if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break; h.pop() } h.push(p) } return h }
+  return { pts: [...half(l), ...half([...l].reverse())], few, mid: (l[0][0] + l.at(-1)[0]) / 2 }
 }
 // How much of the map's left side an open card covers
 function covered() { const n = $('note'), m = $('map').getBoundingClientRect(), c = n.getBoundingClientRect(); return n.hidden || c.height < m.height * .5 || c.left > m.right - 9 || c.right < m.left + 9 || c.top > m.bottom - 9 ? 0 : Math.min(m.width * .46, c.right - m.left - 20) }
@@ -247,11 +286,13 @@ function aim(bearing, pitch, box) {   // tilted land takes less room, so measure
   map.jumpTo(was); measuring = false; return { center, zoom }
 }
 let turned = 0; export const spin = deg => { if (turned !== deg) { turned = deg; if (home) goHome(600) } }   // one twist puts south at the top
-export function goHome(ms = 500) { if (!home || !$('map').clientWidth) return; map.resize(); const bearing = (up ? 0 : home.tilt) + turned, c = three ? aim(bearing, 58) : frame(bearing); if (Math.abs(home.zoom - c.zoom) > .01 || !home.zoom) { home.zoom = c.zoom; look() } map.easeTo({ ...c, bearing, pitch: three ? 58 : 0, duration: ms }); if (three) setTimeout(sliders, ms + 50) }
+let sized = ''; const boxed = () => `${$('map').clientWidth}x${$('map').clientHeight}`
+export const refit = () => { if (sized !== boxed()) goHome(0) }   // a map that was framed before its box had this shape
+export function goHome(ms = 500) { if (!home || !$('map').clientWidth) return; if (sized !== boxed()) { map.resize(); sized = boxed() } const bearing = (up ? 0 : home.tilt) + turned, c = three ? aim(bearing, 58) : frame(bearing); if (Math.abs(home.zoom - c.zoom) > .01 || !home.zoom) { home.zoom = c.zoom; look() } map.easeTo({ ...c, bearing, pitch: three ? 58 : 0, duration: ms }); if (three) setTimeout(sliders, ms + 50) }
 export const north = () => { up = !up; $('mNorth').setAttribute('aria-pressed', up); goHome(400) }
 export const is3d = () => three, homeZoom = () => home?.zoom ?? 6
 export function solid(v, all) {   // close up, the land tilts where he is. From farther out, the whole state does
-  const near = !all && home && map.getZoom() > home.zoom + .5; three = v; raise(); if (LOOK().live) look(); shade(); credit(streets() && !!laid); $('m3d').setAttribute('aria-pressed', v); $('tilt').hidden = !v; map.setTerrain(v ? { source: 'dem', exaggeration: S.set.height } : null); map.setPixelRatio(ratio()); if (!near) return goHome(900); map.easeTo({ pitch: v ? 58 : 0, duration: 700 }); setTimeout(sliders, 750)
+  const near = !all && home && map.getZoom() > home.zoom + .5; three = v; raise(); if (LOOK().live) look(); shade(); credit(streets() && !!laid); $('m3d').setAttribute('aria-pressed', v); $('tilt').hidden = !v; map.setTerrain(v ? { source: 'dem', exaggeration: S.set.height } : null); crisp(); if (!near) return goHome(900); map.easeTo({ pitch: v ? 58 : 0, duration: 700 }); setTimeout(sliders, 750)
 }
 function sliders() { $('tiltV').value = map.getPitch(); $('turnV').value = map.getBearing() }
 $('tiltV').oninput = e => map.jumpTo({ pitch: +e.target.value }); $('turnV').oninput = e => turned ? sliders() : map.jumpTo({ bearing: +e.target.value })   // upside down stays upside down
@@ -259,8 +300,8 @@ $('tiltV').oninput = e => map.jumpTo({ pitch: +e.target.value }); $('turnV').oni
 let lost = false, street, laid = '', bringing = false, vivid = false
 // When the street service doesn't answer, main roads kept with WarPig stand in for it, and it's tried again every few minutes
 let low = false, slips = 0, pause = 0, soon, came = false, waiting1
-const arm = () => { clearTimeout(waiting1); waiting1 = setTimeout(() => { if (came || low || !streets()) return; document.hidden || !$('map').clientWidth ? arm() : stumble() }, 12000) }   // not one piece in twelve seconds counts as no answer
-function stumble(t) { if (low) sorry('streets'); if (low || !streets() || t && navigator.onLine && ++slips < 5) return low; pause = 1; change(true); say(navigator.onLine ? 'The street service isn\u2019t answering, so these are the main roads' : 'No internet, so these are the main roads'); return true }   // one lost tile is only asked for again
+const arm = () => { clearTimeout(waiting1); waiting1 = setTimeout(() => { if (came || low || !streets()) return; away() ? arm() : stumble() }, 12000) }   // not one piece in twelve seconds counts as no answer
+function stumble(t) { if (away()) return false; if (low) sorry('streets'); if (low || !streets() || t && navigator.onLine && ++slips < 5) return low; pause = 1; change(true); say(navigator.onLine ? 'The street service isn\u2019t answering, so these are the main roads' : 'No internet, so these are the main roads'); return true }   // one lost tile is only asked for again
 async function change(v) { low = v; slips = 0; missed.delete('streets'); clearTimeout(soon); while (bringing) await new Promise(r => setTimeout(r, 50)); for (const l of ours()) map.removeLayer(l); if (map.getSource('streets')) map.removeSource('streets'); laid = ''; if (streets()) await lay(); if (v) soon = setTimeout(again, 6e4 * (pause = Math.min(15, pause * 2))) }
 async function again() {   // the full streets come back once a real piece of them arrives in good time
   clearTimeout(soon); if (!low) return; let ok = false
@@ -280,8 +321,9 @@ function raise() {   // up or down, on any background
 let fresh = false, none = false, slowly
 function glance() { fresh = true; clearTimeout(slowly); if (standing() && !flight && !map.isSourceLoaded('house')) slowly = setTimeout(() => { if (standing() && !lost && !map.isSourceLoaded('house')) say('Loading buildings\u2026') }, 1600) }
 function search() { fresh = false; if (none || !standing() || flight || map.getZoom() < 14 || missed.has('house') || due.has('house') || map.queryRenderedFeatures({ layers: ['tall', 'tallb'], validate: false }).length) return; none = true; say(thinned() && ['p', 'b'].some(sourceLayer => map.querySourceFeatures('house', { sourceLayer, validate: false }).length) ? 'Only small buildings here, hidden to keep the map smooth' : 'No buildings are mapped here') }
-let told = false; const thinned = () => slow > 1 || S.set.quality === 'light', thin = () => { for (const l of ['tall', 'tallb']) map.setFilter(l, thinned() ? ['any', ['>=', ['get', 'a'], slow > 2 ? 400 : 110], ['>=', ['get', 'h'], slow > 2 ? 15 : 9]] : null) }
+let told = false, thinner = 0; const thinned = () => slow > 1 || S.set.quality === 'light', thin = () => { const k = thinned() ? slow > 2 ? 2 : 1 : 0; if (k === thinner) return; thinner = k; for (const l of ['tall', 'tallb']) map.setFilter(l, k ? ['any', ['>=', ['get', 'a'], k > 1 ? 400 : 110], ['>=', ['get', 'h'], k > 1 ? 15 : 9]] : null) }
 export const bare3 = () => { for (const l of ['p', 'b']) map.removeFeatureState({ source: 'house', sourceLayer: l }) }   // back to plain walls
+export const raised = () => tall
 export const stain = (l, id, c) => { if (tall) map.setFeatureState({ source: 'house', sourceLayer: l, id }, { c }) }
 export const sink = v => { if (deep !== v) { deep = v; plots() } }   // true while every block has a color of its own
 function plots() { if (!tall) return; const want = shown === '-' ? 'h/-/0' : controls.drawing ? `${deep ? 'j' : 'k'}/${shown}/${torn}` : `h/${shown}/0`; if (want !== lot) { lot = want; swap('house', `wp://${want}`) } }
@@ -330,7 +372,8 @@ function tally() {
 }
 // Precinct and block lines show when he asks for them, or when there are numbers to hold
 const wanted = { fine: false, mesh: false }; export const edge = (l, v) => { wanted[l] = !!v; rule() }
-function rule() { see('fine', wanted.fine || shows('P')); see('mesh', wanted.mesh || shows('B')) }
+const fineOn = () => wanted.fine || shows('P')
+function rule() { see('fine', ghost || fineOn()); map.setPaintProperty('fine', 'line-opacity', ghost && !fineOn() ? 0 : fineO); see('mesh', wanted.mesh || shows('B')) }
 // The mountains show when he turns them on, and wherever they're the point: the topographic map, 3D, and the challenge about the Blue Ridge
 const hilly = () => !!(S.set.relief || S.set.topo || three || S.draw?.ch === 'od.ridge') && !above(), shade = () => see('hills', hilly())
 // ---- looks painted live ----
@@ -365,8 +408,8 @@ export function look() {
   shade(); see('tint', T); for (const l of ['water', 'wet', 'streams']) see(l, !on && !A && (s.water || T) && !(Q && l !== 'streams')); if (easel) { const M = Q && hilly(); see('art0', Q); see('art', Q); see('art2', M); for (const l of ['mask', 'mask2']) see(l, !Q || M); for (const l of ['bay', 'bay2']) see(l, Q && !!s.water); } for (const l of ['land', 'land2']) see(l, !Q); for (const l of ['water', 'wet']) map.setPaintProperty(l, 'fill-opacity', .9 * soft('water')); for (const l of ['water', 'wet']) map.setPaintProperty(l, 'fill-color', T ? '#2f6f9f' : LOOK().water); map.setPaintProperty('streams', 'line-color', T ? '#2f6f9f' : LOOK().stream); const z = home?.zoom ?? 6; map.setPaintProperty('streams', 'line-opacity', T ? .9 * soft('water') : ['interpolate', ['linear'], ['zoom'], z + .35, 0, z + 1.1, .75 * soft('water')]); see('towns', s.towns && !on && !shows('T')); see('cnames', s.towns && !on && !shows('C'))
   if (T) map.setPaintProperty('tint', 'color-relief-color', ['interpolate', ['linear'], ['elevation'], ...RAMP.flatMap(([t, c]) => [(lo + (hi - lo) * t) / 3.28084, c])])
   const c = T || s.contours, r = s.ridges, t = `topo://{z}-{x}-{y}/${c ? 1 : 0}${r ? 1 : 0}${hi - lo < 1000 ? 10 : hi - lo < 2500 ? 5 : 1}`; see('topo', c || r); map.setPaintProperty('topo', 'raster-opacity', soft('lines')); if ((c || r) && t !== tiles) { tiles = t; map.getSource('topo').setTiles([t]) }
-  full.area = full.seats = Q ? 1 : pale ? .12 : T ? controls.drawing ? .3 : 0 : s.strength / (on || A ? vivid ? 150 : 225 : 100); for (const l of ['units', 'pieces', 'blocks']) map.setPaintProperty(l, 'fill-opacity', full.area); for (const l of ['lines', 'dist']) map.setPaintProperty(l, 'line-width', slim && l === 'lines' ? ['interpolate', ['linear'], ['zoom'], 5, T ? 1 : .6, 10, T ? 2.4 : 1.7] : ['interpolate', ['linear'], ['zoom'], 6, T ? 2.6 : 1.8 * edge[0], 10, T ? 4.4 : 3.6 * edge[0], 15, T ? 6 : 5 * edge[0]])
-  dress(); const w = wear(), dark1 = Q ? 1.9 : 1; full.lines = full.dist = soft('dist') * edge[1]; if (w.glow) full.glow = full.dglow = w.glow[3] * soft('dist'); map.setPaintProperty('county', 'line-opacity', w.countyO * soft('county')); map.setPaintProperty('city', 'line-opacity', .75 * soft('city')); map.setPaintProperty('fine', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 7.5, .12 * w.fineO * dark1 * soft('fine'), 10, .45 * w.fineO * dark1 * soft('fine')]); map.setPaintProperty('dots', 'circle-opacity', soft('dots')); for (const l of ['tall', 'tallb']) map.setPaintProperty(l, 'fill-extrusion-opacity', soft('houses')); for (const l of ['land', 'land2']) map.setPaintProperty(l, 'fill-color', pale ? w.pale : w.land); full.mask = full.mask2 = on ? s.neighbors ? .35 : .68 : s.neighbors && !Q ? .72 : 1; veil(); if (three) map.setTerrain({ source: 'dem', exaggeration: s.height }); map.setPixelRatio(ratio()); controls.twoFingers = s.move === 'two'; controls.swipe = s.swipe === 'zoom' || s.move !== 'two' ? 'zoom' : 'move'; $('mTopo').setAttribute('aria-pressed', !!T)
+  full.area = full.seats = Q ? 1 : pale ? .12 : T ? controls.drawing ? .3 : 0 : s.strength / (on || A ? vivid ? 150 : 225 : 100); for (const l of ['units', 'pieces', 'blocks']) map.setPaintProperty(l, 'fill-opacity', ghost && l !== 'blocks' ? 0 : full.area); for (const l of ['lines', 'dist']) map.setPaintProperty(l, 'line-width', slim && l === 'lines' ? ['interpolate', ['linear'], ['zoom'], 5, T ? 1 : .6, 10, T ? 2.4 : 1.7] : ['interpolate', ['linear'], ['zoom'], 6, T ? 2.6 : 1.8 * edge[0], 10, T ? 4.4 : 3.6 * edge[0], 15, T ? 6 : 5 * edge[0]])
+  dress(); const w = wear(), dark1 = Q ? 1.9 : 1; full.lines = full.dist = soft('dist') * edge[1]; if (w.glow) full.glow = full.dglow = w.glow[3] * soft('dist'); map.setPaintProperty('county', 'line-opacity', w.countyO * soft('county')); map.setPaintProperty('city', 'line-opacity', .75 * soft('city')); fineO = ['interpolate', ['linear'], ['zoom'], 7.5, .12 * w.fineO * dark1 * soft('fine'), 10, .45 * w.fineO * dark1 * soft('fine')]; map.setPaintProperty('fine', 'line-opacity', ghost && !fineOn() ? 0 : fineO); map.setPaintProperty('dots', 'circle-opacity', soft('dots')); for (const l of ['tall', 'tallb']) map.setPaintProperty(l, 'fill-extrusion-opacity', soft('houses')); for (const l of ['land', 'land2']) map.setPaintProperty(l, 'fill-color', pale ? w.pale : w.land); full.mask = full.mask2 = on ? s.neighbors ? .35 : .68 : s.neighbors && !Q ? .72 : 1; veil(); if (three) map.setTerrain({ source: 'dem', exaggeration: s.height }); crisp(); controls.twoFingers = s.move === 'two'; controls.swipe = s.swipe === 'zoom' || s.move !== 'two' ? 'zoom' : 'move'; $('mTopo').setAttribute('aria-pressed', !!T)
 }
 // His look: background, borders, shading and labels
 let worn = null, faced = null
@@ -388,7 +431,7 @@ async function around(st) {
   const un = (r, q) => { const o = []; let x = 0, y = 0; for (let i = 0; i < r.length; i += 2) o.push([(x += r[i]) / q, (y += r[i + 1]) / q]); return o }
   load(`data/water/${st}.json`).then(w => { if (near === st) set('water', { type: 'FeatureCollection', features: [...w.p.map(p => { const geometry = { type: 'Polygon', coordinates: p.map(r => un(r, w.q)) }; let len = 0; for (const r of geometry.coordinates) for (let i = 1; i < r.length; i++) len += Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]); return { type: 'Feature', properties: { w: 2 * size(geometry) / (len || 1) }, geometry } }), ...w.l.map(([n, r]) => ({ type: 'Feature', properties: { n }, geometry: { type: 'LineString', coordinates: un(r, w.q) } }))] }) }).catch(() => 0)
   load('data/towns.json').then(t => { if (near !== st) return; const z = Math.floor(home.zoom), xs = home.few.map(p => p.lng).filter(x => x < 0).sort((a, b) => a - b), edge = (xs.at(-1) - (xs.at(-1) - xs[0]) * .1) * 1e3; map.setFilter('towns', ['<=', ['get', 'l'], ['step', ['zoom'], 0, z + 1, 1, z + 2, 2, z + 3, 3, z + 4, 4]]); set('towns', { type: 'FeatureCollection', features: t[st].map(([n, x, y, l], k) => x > edge ? point('u:' + n, x / 1e3, y / 1e3, { l, k, e: 1 }) : point('t:' + n, x / 1e3, y / 1e3, { l, k })) }) }).catch(() => 0)
-  counties ??= await load('data/counties.json'); if (near !== st) return; const f = Object.keys(FIPS).find(k => FIPS[k] === st), l = counties.objects.counties.geometries.filter(g => String(g.id).padStart(5, '0').startsWith(f)), all = l.map(g => g.properties.name); set('cnames', { type: 'FeatureCollection', features: (l.length > 1 ? l : []).map((g, i) => { const at = spot(feature(counties, g).geometry), n = +g.id % 1000 >= 500 && all.indexOf(all[i]) !== all.lastIndexOf(all[i]) ? `${all[i]} City` : all[i]; return at && point('c:' + n, ...at, { n }) }).filter(Boolean) })
+  await new Promise(r => (window.requestIdleCallback ?? setTimeout)(r, { timeout: 1200 })); if (near !== st) return; counties ??= await load('data/counties.json'); if (near !== st) return; const f = Object.keys(FIPS).find(k => FIPS[k] === st), l = counties.objects.counties.geometries.filter(g => String(g.id).padStart(5, '0').startsWith(f)), all = l.map(g => g.properties.name); set('cnames', { type: 'FeatureCollection', features: (l.length > 1 ? l : []).map((g, i) => { const at = spot(feature(counties, g).geometry), n = +g.id % 1000 >= 500 && all.indexOf(all[i]) !== all.lastIndexOf(all[i]) ? `${all[i]} City` : all[i]; return at && point('c:' + n, ...at, { n }) }).filter(Boolean) })
 }
 // How high is the land under the pointer?
 let last = 0
@@ -435,6 +478,6 @@ export async function fly(say) {
   for (const [name, y, x, z, bearing] of STOPS) { if (flight !== me) return; say(name, true); const o = { center: [x, y], zoom: z, bearing, pitch: 66 }; calm ? map.jumpTo(o) : map.easeTo({ ...o, duration: 7000, easing: t => t * t * (3 - 2 * t) }); await new Promise(r => setTimeout(r, calm ? 3500 : 7600)) }
   if (flight === me) { flight = 0; glide(); was ? goHome(3000) : solid(false, true); say('') ; $('says').style.opacity = 0 }
 }
-new MutationObserver(() => { if (home && !flight && map && Math.abs(map.getZoom() - home.zoom) < .05) goHome(400) }).observe($('note'), { attributeFilter: ['hidden'] })   // slide over when a panel opens or closes
+let carded = $('note').hidden; new MutationObserver(() => { const h = $('note').hidden; if (h === carded) return; carded = h; if (home && !flight && map && Math.abs(map.getZoom() - home.zoom) < .05) goHome(400) }).observe($('note'), { attributeFilter: ['hidden'] })   // slide over when a panel opens or closes
 addEventListener('keydown', stopFlight); $('map').addEventListener('pointerdown', stopFlight)
 export { feature, mesh, merge }

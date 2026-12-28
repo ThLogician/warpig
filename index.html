@@ -6,12 +6,30 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Explore US House elections on real terrain, and draw and score districts in every state.">
 <meta name="theme-color" content="#333333">
+<meta name="version" content="2.1.0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="preload" href="fonts/head.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="js/app.js">
 <link rel="stylesheet" href="css/app.css">
+<link rel="preload" href="fonts/head.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/cabin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/cabin-bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/model.js">
+<link rel="modulepreload" href="js/results.js">
+<link rel="modulepreload" href="js/national.js">
+<link rel="modulepreload" href="js/looks.js">
+<link rel="modulepreload" href="js/side.js">
+<link rel="modulepreload" href="js/cards.js">
+<link rel="modulepreload" href="js/ui.js">
+<link rel="modulepreload" href="js/story.js">
+<link rel="modulepreload" href="js/icons.js">
+<link rel="modulepreload" href="js/road.js">
+<link rel="modulepreload" href="js/course.js">
+<link rel="modulepreload" href="js/twists.js">
+<link rel="preload" href="data/us.json" as="fetch" type="application/json" crossorigin>
+<link rel="preload" href="data/votes/H2026.json" as="fetch" type="application/json" crossorigin>
+<link rel="preload" href="data/votes/H2024.json" as="fetch" type="application/json" crossorigin>
 <meta property="og:title" content="WarPig">
 <meta property="og:description" content="Explore US elections on real terrain, and draw and score districts in every state.">
 <meta property="og:type" content="website">
@@ -82,6 +100,13 @@ addEventListener('error',e=>heal(e.message));addEventListener('unhandledrejectio
 <button id="fresh" class="go1" hidden>A new version is ready. Update</button>
 <div id="drop" hidden>Drop the file to open it</div>
 <input type="file" id="file" hidden multiple accept=".csv,.txt,.json,.geojson,.zip,.kml,.kmz,.shp,.dbf,.prj,.cpg,.shx">
-<script type="module" src="js/app.js"></script>
+<script>
+// The home screen as he left it (remember() in js/app.js), on top until WarPig itself is running. Only when it would look the same
+try{const k=JSON.parse(localStorage.warpigHome||'null'),o=k&&JSON.parse(localStorage.warpig);if(k&&k.v===document.querySelector('meta[name=version]').content&&k.s===JSON.stringify([o.k,o.year,o.src,o.margins,o.tones,o.dates,...k.n.map(n=>o.set[n])])&&!location.hash&&!sessionStorage.warpigBack&&!sessionStorage.warpigCmp&&Math.abs(innerWidth-k.w)<9&&Math.abs(innerHeight-k.h)<9){const d=document.createElement('div');d.id='was';d.className=k.c;d.inert=true;d.innerHTML=k.t;document.body.append(d);document.getElementById('boot').remove()}}catch{}
+</script>
+<script type="module">
+if(document.getElementById('was'))await new Promise(r=>{requestAnimationFrame(()=>setTimeout(r));setTimeout(r,150)})   // so that it's on the screen before the work starts
+import('./js/app.js')
+</script>
 </body>
 </html>

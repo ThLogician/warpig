@@ -59,9 +59,9 @@ export function cutUp(L, c, u) {
   return { u, first, n, t, w, area, E, sides: { at: ends(next), v: Int32Array.from(l, x => x[0]), g: Int32Array.from(l, x => x[1]) }, to, raw, place: c.place.slice(at, at + n), water: c.water.slice(at, at + n), pop: b => S[b * 14], people: (b, j) => S[b * 14 + j], id: b => L.u.ids[u].slice(0, 5) + zero(tract[b], 6) + zero(block[b], 4) }
 }
 // Opens every precinct a saved or official map splits, a few files at a time. b: precinct to its blocks' districts, in runs
-export async function recut(P, b, tell) {
+export async function recut(P, b, tell, breathe) {   // breathe: how to let the page go on in between, when nobody is waiting
   const L = P.L, by = new Map(), l = Object.entries(b ?? {}).filter(([u]) => +u < L.n); if (!l.length) return; const bk = await blocks(L), kept = L.cuts ??= new Map(), few = await bk.few(l.map(([u]) => +u).filter(u => !kept.has(u))); let rest = performance.now()
-  if (few) for (const [u] of l) if (!kept.has(+u) && few.at.has(+u)) { kept.set(+u, cutUp(L, few, +u)); if (performance.now() - rest > 24) { await new Promise(r => setTimeout(r)); rest = performance.now() } }   // a big map is cut a little at a time, so nothing stutters
+  if (few) for (const [u] of l) if (!kept.has(+u) && few.at.has(+u)) { kept.set(+u, cutUp(L, few, +u)); if (breathe) await breathe(); else if (performance.now() - rest > 24) { await new Promise(r => setTimeout(r)); rest = performance.now() } }   // a big map is cut a little at a time, so nothing stutters
   for (const [u, r] of l) { const c = bk.file[u], a = unrle(r); if (a.length !== bk.per[u] || a.some(k => k > P.n)) continue; by.has(c) ? by.get(c).push([+u, a]) : by.set(c, [[+u, a]]) }
   const files = [...by.keys()]; let at = 0, done = 0; const some = async () => { while (at < files.length) { const c = files[at++], t = by.get(c).some(([u]) => !L.cuts?.has(u)) ? await bk.want(c) : null; for (const [u, a] of by.get(c)) P.open(u, t).d.set(a); tell?.(++done, files.length) } }
   await Promise.all([some(), some(), some(), some(), some(), some()]); P.tidy()
@@ -94,6 +94,11 @@ export class Plan {   // seats: how many members each district elects, for the f
   fair(k) { return this.ideal * (this.seats?.[k - 1] ?? 1) }
   // A split precinct keeps its main district in d, so anything that only looks there still makes sense. Its blocks are in split.
   open(u, c) { let o = this.split.get(u); if (!o) { const all = this.L.cuts ??= new Map(); if (!all.has(u)) all.set(u, cutUp(this.L, c, u)); o = { ...all.get(u) }; o.d = new Uint16Array(o.n).fill(this.d[u]); this.split.set(u, o); this.mark[u] = 1 } return o }
+  // The same map again, with everything worked out about it so far. Whatever can change is the copy's own
+  copy() {
+    const q = new Plan(this.L, this.n, this.d, this.seats, this.raw), own = m => m && { ...m, who: m.who.slice(), cut: m.cut.slice(), ...(m.broken ? { broken: new Map(m.broken), holes: new Set(m.holes), strays: new Map(m.strays) } : {}) }
+    for (const [u, o] of this.split) q.open(u).d.set(o.d); q.vote = this.vote; q.shift = this.shift; q.t = this.t; q.round = new Map(this.round); q.counted = own(this.counted); q.checked = own(this.checked); q.cp = this.cp; q.memo = { ...this.memo }; return q
+  }
   num(o, b) { return this.raw ? o.raw[b] : o.pop(b) }   // people in one block, by whichever count this map uses
   close(u) { this.split.delete(u); this.mark[u] = 0 }
   tidy(l = this.split.values()) {   // precincts whose blocks all agree again are whole again. l: the split ones to look at
@@ -107,6 +112,7 @@ export class Plan {   // seats: how many members each district elects, for the f
     const news = since(this, m), key = `${this.vote}|${this.shift}|${S.set.two}`, fresh = !!all || !news, same = !fresh && m.key === key
     // moved: districts with new land or a new outline. Splitting a precinct, or making it whole, gives the borders around it their exact shape, so its neighbors count too
     const moved = new Uint8Array(n + 1).fill(fresh ? 1 : 0); if (!fresh) { for (const k of news.hit) moved[k] = 1; for (const i of news.flip) for (const v of near[i]) for (const k of mark[v] ? split.get(v).d : [d[v]]) moved[k] = 1 }
+    if (same && !moved.some(Boolean)) { this.counted = m; this.moved = []; return this.t }   // the same map, counted the same way
     const want = same ? moved : new Uint8Array(n + 1).fill(1), t = Array.from({ length: n + 1 }, (_, k) => want[k] ? { pop: 0, dem: 0, rep: 0, all: 0, num: 0, area: 0, edge: 0, lo: 1e9, hi: -1e9, top: -1, lift: 0, steep: 0, vap: [0, 0, 0, 0, 0, 0, 0], tot: [0, 0, 0, 0, 0, 0, 0], counties: new Array(C).fill(0) } : this.t[k])
     const on = new Uint8Array(N); for (let i = 0; i < N; i++) on[i] = want[d[i]]; for (const o of split.values()) for (let b = 0; !on[o.u] && b < o.n; b++) on[o.u] = want[o.d[b]]   // the precincts with land in one of them
     for (let i = 0; i < N; i++) { if (!on[i] || mark[i]) continue; const x = t[d[i]], p = pops[i], a = area[i]; if (lo[i] < x.lo) x.lo = lo[i]; if (hi[i] > x.hi) { x.hi = hi[i]; x.top = i } x.lift += avg[i] * a; x.steep += slope[i] * a; x.num++; x.pop += p; x.dem += vd[i]; x.rep += vr[i]; x.all += vt[i]; x.area += a / 1e8; x.counties[county[i]] += p; for (let g = 0; g < 7; g++) { x.vap[g] += u.vap[g][i]; x.tot[g] += u.pop[g][i] } }

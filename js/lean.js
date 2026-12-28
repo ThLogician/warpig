@@ -27,7 +27,7 @@ export function ring(L, i, at) { if (i === ringed) return; ringed = i; sm.set('s
 // ---- while exploring ----
 let on = null, vote = ''
 export const showing = () => !!on
-const paint = () => { const { L } = on, [d, r, all] = votesOf(L, vote, 0); for (let i = 0; i < L.n; i++) { const c = d[i] + r[i] > 0 ? leanTone(gap(d[i], r[i], all[i])) : NOBODY; sm.map.setFeatureState({ source: 'units', sourceLayer: 'p', id: i }, { c }); sm.stain('p', i, c) } key(leanKey(vote, L), () => open(K, votes(L, vote, v => { vote = v; paint() }, async () => { const v = await unlock(L); if (v && on?.L === L) { vote = v; paint() } }))); sm.thank(recent(vote) ? CREDIT.map : '') }
+const paint = () => { const { L } = on, [d, r, all] = votesOf(L, vote, 0); for (let i = 0; i < L.n; i++) { const c = d[i] + r[i] > 0 ? leanTone(gap(d[i], r[i], all[i])) : NOBODY; sm.ink(i, c); sm.stain('p', i, c) } key(leanKey(vote, L), () => open(K, votes(L, vote, v => { vote = v; paint() }, async () => { const v = await unlock(L); if (v && on?.L === L) { vote = v; paint() } }))); sm.thank(recent(vote) ? CREDIT.map : '') }
 export const votes = (L, now, go, more) => { const all = Object.keys(L.u.votes).filter(k => more || !recent(k)); return [...(more && !L.newer ? [{ t: ROW, go: more }] : []), ...inOrder(all).map(k => ({ t: voteName(k), s: howReal(L, k), on: k === now, go: () => go(k) }))] }
 const away1 = () => { if (on) away() }; addEventListener('tall', () => { if (on) paint() }); export const again = () => { if (on) paint() }
 export async function explore(yes = !on) {

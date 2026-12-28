@@ -20,7 +20,7 @@ const STOPS = {
   draw: [
     { at: '#map', t: 'Paint the map', s: () => two() ? `${touch() ? 'One finger paints. Two fingers move the map and zoom.' : 'Click or drag to paint. Hold Space and drag to move the map, or use two fingers on the touchpad.'}` : 'Click or drag to paint with the brush. The hand moves the map, as on Dave\u2019s.' },
     { at: '#left', t: 'Pick a district first', s: 'Choose one here, then paint. People, deviation and lean change as you go. The lock keeps a finished district safe.' },
-    { at: '#bar .set', also: '#bar .lvlm', t: 'Paint level', s: 'County and City fill in a lot at once. Precinct is for detail, and Block splits a precinct.' },
+    { at: '#bar .set', also: '#bar .lvlm', t: 'Paint level', s: 'County and City fill in a lot at once. Block splits a precinct, and Precinct then fills each part of it on its own.' },
     { at: '#bar .tb', t: 'Hand, brush and eraser', s: 'The arrow beside the brush has its sizes. Undo and redo are next to it.' },
     { at: '#rail', t: 'Panels', s: 'Districts, Colors, Layers, Custom Layers and Zoom, then settings, votes, exports and sharing. Custom Layers lays a map from Dave\u2019s over this one, to trace.' },
     { at: '.rounds.r1', t: 'The land', s: 'Streets, topographic, satellite or mountains, each precinct\u2019s lean, and 3D.' },

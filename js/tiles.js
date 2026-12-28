@@ -124,14 +124,17 @@ const who = (s, g) => { const D = s.d, of = (u, k) => { const o = s.split.get(u)
 async function cuts(s, v, g) {   // files with a split precinct in this tile
   if (!s.split.size) return []; const b = await s.base(), files = new Set(), small = new Set(); for (const u of s.split.keys()) if (meets(b.fb, u * 4, v.q)) { const f = s.from.get(u); f ? small.add(f) : files.add(g.file[u]) } for (const f of small) if (!f.mx) plan(f); return [...small, ...(await Promise.all([...files].map(c => some(s, c)))).filter(Boolean)]
 }
-const owns = (s, m) => u => { if (!s.split.has(u)) return false; const f = s.from.get(u); return m.glob ? f === m : !f }   // each split precinct is drawn from one file only
+const owns = (s, m, split = s.split) => u => { if (!split.has(u)) return false; const f = s.from.get(u); return m.glob ? f === m : !f }   // each split precinct is drawn from one file only
+// p: who is in which district (d, split). The borders worth drawing: from the state's own shapes, and from a file of split precincts
+const edgesOf = (b, p) => { const l = [], D = p.d; for (let a = 0; a < b.right.length; a++) { const r = b.right[a], q = b.left[a]; if (p.split.has(r) || p.split.has(q)) continue; if (q < 0 || D[r] !== D[q]) l.push(a) } return chain(b, l) }
+const edgesIn = (s, m, g, p) => { const l = [], own = owns(s, m, p.split), W = who(p, g); for (let a = 0; a < m.right.length; a++) { const r = own(m.units[m.unit[m.right[a]]]), q = m.left[a] >= 0 ? own(m.units[m.unit[m.left[a]]]) : m.left[a] < -1 && own(g.of(-2 - m.left[a])); if ((r || q) && W.side(m, a, 0) !== W.side(m, a, 1)) l.push(a) } return chain(m, l) }
 async function districts(s, z, x, y) {   // the lines between districts
   const v = frame(z, x, y), out = new Out(), body = new Out(), D = s.d; if (!D) return out; const g = await ground(s), W = who(s, g), t0 = s.turn
   let ready = []   // gather everything first: the drawing buffers are shared, so nothing may wait once drawing starts
   const draw = (t, l) => { for (const c of l) { let hit = false; for (const r of c) if (meets(t.ab, (r < 0 ? ~r : r) * 4, v.q)) { hit = true; break } if (hit) line(t, c, v.k, v.dx, v.dy, v.tol) } }
   if (z < FINE) {
-    const b = await s.base(); if (!s.chain) { const l = []; for (let a = 0; a < b.right.length; a++) { const r = b.right[a], q = b.left[a]; if (s.split.has(r) || s.split.has(q)) continue; if (q < 0 || D[r] !== D[q]) l.push(a) } s.chain = chain(b, l) } ready.push([b, s.chain])
-    for (const m of await cuts(s, v, g)) { if (s.turn !== t0) break; let c = s.chains.get(m.first); if (!c) { const l = [], own = owns(s, m); for (let a = 0; a < m.right.length; a++) { const r = own(m.units[m.unit[m.right[a]]]), q = m.left[a] >= 0 ? own(m.units[m.unit[m.left[a]]]) : m.left[a] < -1 && own(g.of(-2 - m.left[a])); if ((r || q) && W.side(m, a, 0) !== W.side(m, a, 1)) l.push(a) } s.chains.set(m.first, c = chain(m, l)) } ready.push([m, c]) }
+    const b = await s.base(); ready.push([b, s.chain ??= edgesOf(b, s)])
+    for (const m of await cuts(s, v, g)) { if (s.turn !== t0) break; let c = s.chains.get(m.first); if (!c) s.chains.set(m.first, c = edgesIn(s, m, g, s)); ready.push([m, c]) }
   } else for (const [k, m] of await near(s, v)) {
     if (!m) { const b = await s.base(), own = new Set(g.j.chunks[k]), l = []; for (let a = 0; a < b.right.length; a++) if (own.has(b.right[a]) && (b.left[a] < 0 || D[b.right[a]] !== D[b.left[a]])) l.push(a); ready.push([b, chain(b, l)]); continue }
     const l = []; for (let a = 0; a < m.right.length; a++) if (meets(m.ab, a * 4, v.q) && W.side(m, a, 0) !== W.side(m, a, 1)) l.push(a); ready.push([m, chain(m, l)])
@@ -181,6 +184,8 @@ const DO = {
   async few({ st, key, units, quiet }) { const t = await few(state(st), key, units); if (quiet) return [0]; const [o, move] = copy(t); o.units = t.units; o.glob = t.glob.slice(); move.push(o.glob.buffer); return [o, move] },
   async ids({ st }) { await odds(); const o = open(await bytes(`blocks/${st}/ids.bin`), 'ids'); return [o, [o.tract.buffer, o.block.buffer]] },
   async place({ st, place }) { state(st).place = place; return [0] },
-  async assign({ st, d, split }) { const s = state(st); s.d = d; s.split = new Map(split.map(o => [o.u, o])); s.chain = null; s.chains = new Map(); s.turn++; return [0] },
+  async assign({ st, d, split }) { const s = state(st), m = new Map(split.map(o => [o.u, o])), w = s.warm, same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]), ok = w && same(w.d, d) && w.split.size === m.size && split.every(o => { const q = w.split.get(o.u); return q && same(q.d, o.d) }); s.d = d; s.split = m; s.chain = ok ? w.chain : null; s.chains = new Map(ok ? w.chains : []); s.turn++; return [0] },
+  // The lines of a map he hasn't opened yet, kept until the same map is assigned
+  async warm({ st, d, split }) { const s = state(st), b = await s.base(), g = await ground(s), p = { d, split: new Map(split.map(o => [o.u, o])), chains: new Map() }; p.chain = edgesOf(b, p); for (const m of new Set(split.map(o => s.from.get(o.u)).filter(Boolean))) { if (!m.mx) plan(m); p.chains.set(m.first, edgesIn(s, m, g, p)) } s.warm = p; return [0] },
 }
 onmessage = async ({ data: q }) => { try { const [out, move, short] = await DO[q.do](q); postMessage({ id: q.id, out, short }, move ?? []) } catch (e) { postMessage({ id: q.id, bad: String(e?.message ?? e) }) } }

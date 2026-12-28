@@ -1,7 +1,7 @@
 // Playing a challenge: the panel beside the map, medals, records and his best maps. The screen that holds them all is hall.js.
 import { S, STATES, load, maps, play, keepPlay, today, mapId, hide } from './model.js'
 import { $, esc, num, dialog, note, say, save, cheer } from './ui.js'
-import { go, startDraw, leaveDraw, drawPart } from './app.js'
+import { through, startDraw, leaveDraw, drawPart } from './app.js'
 import { STANDARD, PACKS, ART, few } from './course.js'
 import { facts, medal, read, sofar, met, sound, PRES } from './goals.js'
 import { land, unrle, rle, mend } from './plan.js'
@@ -10,8 +10,8 @@ import { LOOKS, open as opened } from './looks.js'
 import { EVERY, WIN, NEAR, VOTES, shut, reached, won, worth, count, metal, votes, passes, carried, inPack, packCount, ribbon } from './road.js'
 import { METAL, puzzle, mountState, snap } from './campaign.js'
 import { coinHTML, coin, specOf } from './mint.js'
-import { open, shutScreen, band } from './hall.js'
-export { open, shutScreen, check }
+import { open, shutScreen, band, prepare } from './hall.js'
+export { open, shutScreen, check, prepare }
 
 export const NAME = METAL
 let book; export const levels = async () => book ??= await load('js/levels.json')
@@ -42,13 +42,13 @@ export const bright = () => Object.values(play.c).some(c => c.m >= 3)
 
 // ---- starting one ----
 export async function start(key, o = {}) {
-  const c = find(key, await levels()), id = mapId('now', key); if (shut(key) && !o.from && key !== daily()) return say(`${shut(key)}.`); shutScreen(); $('dlg').close(); if (S.draw) await leaveDraw(); if (S.st !== c.st) await go(c.st)
-  const kept = o.fresh || o.from ? null : (await maps.all().catch(() => [])).find(m => m.id === id && m.n === c.n), L = await land(c.st).catch(() => null); if (!L) return dialog(`<h2>${STATES[c.st]} isn’t on this computer yet</h2><p>Its precincts need the internet the first time. Check the connection, then try again.</p><div class="row"><button data-x>OK</button></div>`)
+  const c = find(key, await levels()), id = mapId('now', key), top = maps.one(mapId('best', key)).catch(() => null); if (shut(key) && !o.from && key !== daily()) return say(`${shut(key)}.`); shutScreen(); $('dlg').close(); if (S.draw) await leaveDraw(false, false, S.st === c.st); await through(c.st)
+  const mine = await maps.one(id).catch(() => null), kept = !o.fresh && !o.from && mine?.n === c.n ? mine : null, L = await land(c.st).catch(() => null); if (!L) return dialog(`<h2>${STATES[c.st]} isn’t on this computer yet</h2><p>Its precincts need the internet the first time. Check the connection, then try again.</p><div class="row"><button data-x>OK</button></div>`)
   if (!kept) { const n = Math.max(play.now[key]?.n ?? 0, rec(key).n ?? 0) + (o.from ? 0 : 1); play.now[key] = { t: 0, s: 0, h: 0, u: 0, e: 0, r: 0, l: 0, n, m: 0, ...(o.from ? { x: 1 } : {}) }; play.life.n = (play.life.n ?? 0) + 1 }
   if (key === daily()) play.now[key].day = today(); play.now[key].at = Date.now(); keepPlay()   // today's counts however he gets to it
   const a = o.from ? o.from.a : c.def.id === 'speed' ? broken(c, L) : c.from ? c.from : c.rule === 'keep' ? rle(mend(L, todays(c, L), c.n)) : [L.n, 0]
   const map = kept ?? { id, ch: key, name: `${c.name}, ${STATES[c.st]}`, st: c.st, level: c.lv, n: c.n, a, ...(o.from?.b ? { b: o.from.b } : {}), names: {}, colors: {}, locked: c.held ? [...c.held] : [], created: Date.now(), updated: Date.now(), vote: PRES }
-  await startDraw({ map, kept: !!kept })
+  await startDraw({ map, kept: !!kept, since: mine?.updated ?? 0, attach: () => attach(top) })
 }
 const todays = (c, L) => { const s = book.states[c.st]; return unrle(s.base ?? L.u.maps[s.key]) }
 function broken(c, L) { const s = book.states[c.st], a = todays(c, L); let i = 0; for (let j = 0; j < s.fix.length; j += 2) { i += s.fix[j]; a[i] = s.fix[j + 1] } return rle(a) }
@@ -57,9 +57,9 @@ function broken(c, L) { const s = book.states[c.st], a = todays(c, L); let i = 0
 let C = null, dr = null, F = null, timer = 0, shown = false, best = null, X = null, wait = 0, fresh = null, was = null
 const now = () => play.now[C.key] ??= { t: 0, s: 0, h: 0, u: 0, m: 0, x: 1 }, sealed = () => C.rule === 'veil' || C.rule === 'eye'   // these are judged once, when he says so
 const look = (run = 0) => { const w = now(); return facts(dr.P, { real: C.real, cap: C.cap, time: w.t, strokes: w.s, u: w.u, e: w.e ?? 0, run, set: C.idx, base: was }) }
-export async function attach() {
+export async function attach(top) {
   const key = S.draw?.ch; if (!key) return; detach(); const c = find(key, await levels()); if (!c || S.draw?.ch !== key) return; C = c; dr = await drawPart(); const L = dr.L, fips = L.byCounty.map(l => L.u.ids[l[0]].slice(0, 5))
-  C.idx = c.def.set?.map(f => fips.indexOf(f)).filter(i => i >= 0); was = uses(c, ['kept']) ? mend(L, todays(c, L), c.n) : null; best = (await maps.all().catch(() => [])).find(m => m.id === mapId('best', key)) ?? null; if (C?.key !== key) return
+  C.idx = c.def.set?.map(f => fips.indexOf(f)).filter(i => i >= 0); was = uses(c, ['kept']) ? mend(L, todays(c, L), c.n) : null; best = await (top ?? maps.one(mapId('best', key)).catch(() => null)) ?? null; if (C?.key !== key) return
   X = { w: c.w, ...insight(L, c.n) }; if (!now().done) dr.setRule(C.rule, { held: c.held }); dr.onChange.add(watch); dr.onStroke.add(stroke); dr.onStop.push(detach); timer = setInterval(beat, 1000); shown = true; watch(true)
 }
 export function detach() { if (!C) return; clearInterval(timer); clearTimeout(wait); dr.onChange.delete(watch); dr.onStroke.delete(stroke); if (dr.rule) dr.setRule(''); C = null; F = null; fresh = null; note(null); badge(); keepPlay() }
@@ -149,7 +149,7 @@ export function card(key = C.key) {
   const c = C?.key === key ? C : find(key), w = C?.key === key ? now() : null, r = rec(key), m = w?.m || r.m, d = c.def.shows, up = fresh && w ? fresh : null, st = c.st, i = STANDARD.findIndex(x => x.id === c.def.id), n = c.std ? count(st) : packCount(c.def.pack), next = m < 3 ? words(c, m) : m === 3 && c.levels[3] ? words(c, 3) : ''
   const time = r.t[m] !== undefined ? `${clockText(up?.t ?? r.t[m])} · ${strokes(up?.s ?? r.s[m])}` : '', k = c.std ? metal(st) : 0, won1 = c.std && won(st)
   const news = !c.std ? `<b>${n} of ${c.def.pack.list.length} in ${esc(c.def.pack.name)}</b><span>${n < c.def.pack.list.length ? `${Cap(few(c.def.pack.list.length - n))} more for the ribbon.` : `The ribbon is yours, in ${NAME[ribbon(c.def.pack)].toLowerCase()}.`}</span>` : k ? `<b>All of ${esc(STATES[st])}, in ${NAME[k].toLowerCase()}</b><span>${k < 4 && (k < 3 || bright()) ? `Bring every piece up to ${NAME[k + 1].toLowerCase()} and it turns again.` : ''}</span>` : `<b>${n} of 12 pieces of ${esc(STATES[st])}</b><span>${won1 ? n === WIN ? `That wins its ${VOTES[st]} electoral votes. You have ${votes()}.` : `Won. ${Cap(few(12 - n))} to go before the whole state turns.` : `${Cap(few(WIN - n))} more ${WIN - n === 1 ? 'wins' : 'win'} it.`}</span>`
-  const q = dialog(`<div class="win big m${m}">${coinHTML(m, 190, c.art, { g: 'topo', top: c.name.toUpperCase(), foot: STATES[st].toUpperCase(), live: true, z: 1.2 })}<div><h2>${NAME[m]}</h2><p>${esc(c.name)}, ${esc(STATES[st])}</p>${time ? `<p class="dim">${time}${up?.broke ? ' · <b class="warn">New record</b>' : ''}</p>` : ''}${c.std ? puzzle(st, { tall: 150, board: 'card' }) : band(c.def.pack, ribbon(c.def.pack), 'big')}<p class="gain">${news}</p></div></div>${next ? `<p><b>For ${NAME[m + 1].toLowerCase()}:</b> ${esc(small(next))}.</p>` : ''}<h3>What it shows</h3><p>${esc(d[0])}</p><p class="dim"><a href="${esc(d[2])}" target="_blank" rel="noopener">${esc(d[1])}</a></p><div class="row"><button class="go1" data-x autofocus>${w ? 'Keep Drawing' : 'Close'}</button><button data-pic>Victory Picture</button>${w ? `<button data-all>${c.std ? 'See the Map' : 'More Challenges'}</button>` : ''}</div>`); fresh = null
+  const q = dialog(`<div class="win big m${m}">${coinHTML(m, 190, c.art, { g: 'topo', top: c.name.toUpperCase(), foot: STATES[st].toUpperCase(), live: true, z: 1.2 })}<div><h2>${NAME[m]}</h2><p>${esc(c.name)}, ${esc(STATES[st])}</p>${time ? `<p class="dim">${time}${up?.broke ? ' · <b class="warn">New record</b>' : ''}</p>` : ''}${c.std ? puzzle(st, { tall: 150 }) : band(c.def.pack, ribbon(c.def.pack), 'big')}<p class="gain">${news}</p></div></div>${next ? `<p><b>For ${NAME[m + 1].toLowerCase()}:</b> ${esc(small(next))}.</p>` : ''}<h3>What it shows</h3><p>${esc(d[0])}</p><p class="dim"><a href="${esc(d[2])}" target="_blank" rel="noopener">${esc(d[1])}</a></p><div class="row"><button class="go1" data-x autofocus>${w ? 'Keep Drawing' : 'Close'}</button><button data-pic>Victory Picture</button>${w ? `<button data-all>${c.std ? 'See the Map' : 'More Challenges'}</button>` : ''}</div>`); fresh = null
   if (c.std) mountState(q, null).then(() => { const h = q.querySelector('.plate.st'); if (h?.isConnected && up && up.m > up.old) snap(h, i) })
   q.querySelector('[data-pic]').onclick = () => picture(key); const a = q.querySelector('[data-all]'); if (a) a.onclick = async () => { q.close(); await leaveDraw(true); c.std ? open('campaign') : open('packs', key) }
 }
