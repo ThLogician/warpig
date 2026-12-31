@@ -1,6 +1,7 @@
 // The right-hand column: ring chart, party buttons, and the seats inside each slice.
 import { S, SHADE, TOSS, GROUPS, group, MORE, duo } from './model.js'
-import { now, against, tones, label as short, party as nameOf, rank, races, main, everyone, tally as count, popular, slice, title, leadOf, id, PLACES, evOf } from './results.js'
+import { now, against, tones, label as short, party as nameOf, rank, races, main, everyone, tally as count, popular, slice, title, leadOf, id, PLACES, evOf, byDistrict, called } from './results.js'
+import { LEG, district } from './legs.js'
 import { $, esc, num, open } from './ui.js'
 import { choose, lookAt } from './app.js'
 const arc = (r0, r1, a, b) => { const p = (r, t) => `${(100 + r * Math.sin(t)).toFixed(2)} ${(100 - r * Math.cos(t)).toFixed(2)}`, big = Math.abs(b - a) > Math.PI ? 1 : 0, s = b > a ? 1 : 0; return `M${p(r1, a)}A${r1} ${r1} 0 ${big} ${s} ${p(r1, b)}L${p(r0, b)}A${r0} ${r0} 0 ${big} ${1 - s} ${p(r0, a)}Z` }
@@ -36,14 +37,16 @@ function shares(r) {
 }
 let list = []; const cutTo = t => t.length > 13 ? `${t.slice(0, 12)}\u2026` : t
 export function results() {
-  const a = now(), st = S.st, own = st && a.k !== 'H'; if (own && !S.cmp && !S.edit) { const r = races(st).find(x => x.d === (S.race ?? 0)) ?? main(st); if (r && r.c.length && r.total) return shares(r) }
-  list = st && (own || S.set.seats === 'state') && !(MORE[st] && !races(st).length) ? races(st) : everyone(); const c = count(list), b = against(), votes = S.cmp ? null : popular(list)
+  const a = now(), st = S.st, own = st && !byDistrict(a.k); if (own && !S.cmp && !S.edit) { const r = races(st).find(x => x.d === (S.race ?? 0)) ?? main(st); if (r && r.c.length && r.total) return shares(r) }
+  list = st && (own || S.set.seats === 'state') && !(MORE[st] && !races(st).length) ? LEG(a.k) ? everyone([st]) : races(st) : everyone(); const c = count(list), b = against(), votes = S.cmp ? null : popular(list)
   ring(c, b ? [`${cutTo(title(b, 1))} to`, cutTo(title(a, 1))].map((t, i) => `<tspan x="100" dy="${i ? 15 : -7}" font-size="13">${esc(t)}</tspan>`).join('') : a.chart ? '<tspan font-size="15">My map</tspan>' : a.y, votes ?? { by: {}, total: 0 }); party(c, !!S.edit)
 }
 // ---- what's in a slice: closest first ----
+// A district that fills several seats at once counts for each one
+const many = (l, k) => { const [p] = k.split('.'); return l.reduce((n, r) => n + (!LEG(r.k) || r.diff ? 1 : r.wins ? r.wins.filter(q => q === p).length : r.n), 0) }
 const rows = k => { const [p, g] = k.split('.'); return slice(list, p, g === undefined ? null : +g) }, unit = r => r.k === 'P' ? `${evOf(r)} EV` : ''
-const label = r => r.held ? `${PLACES[r.st]}, ${r.who}` : r.k === 'H' ? `${id(r.st, r.d)}` : r.k === 'P' ? `${r.d ? id(r.st, r.d, 'P') : PLACES[r.st]}` : `${PLACES[r.st]}${r.sp ? ' (special)' : ''}`, lead = r => r.held ? 'not up' : r.diff ? `${leadOf(r.w, r.m)}` : r.only ? r.t?.n ? '' : 'no opponent' : `${r.wins ? '' : esc(r.who) + ' '}+${r.m.toFixed(1)}`
+const label = r => LEG(r.k) ? r.held ? `${r.d ? district(r.st, r.k, r.d) : r.st}, ${r.who}` : called(r) : r.held ? `${PLACES[r.st]}, ${r.who}` : r.k === 'H' ? `${id(r.st, r.d)}` : r.k === 'P' ? `${r.d ? id(r.st, r.d, 'P') : PLACES[r.st]}` : `${PLACES[r.st]}${r.sp ? ' (special)' : ''}`, lead = r => r.held ? 'not up' : r.diff ? `${leadOf(r.w, r.m)}` : r.only ? r.t?.n && !r.t.o ? '' : 'no opponent' : `${r.wins ? '' : esc(r.who) + ' '}+${r.m.toFixed(1)}`
 const heading = (k, n) => { const [p, g] = k.split('.'); return `${p === 'T' ? 'No leader' : `${g === undefined ? '' : S.cmp && +g === 0 ? '' : GROUPS[+g] + ' '}${whose(p)}`}: ${n}` }
-export const peek = k => { const l = rows(k), n = 14; return `<b>${esc(heading(k, l.length))}</b>${l.slice(0, n).map(r => `<div class="pk"><span>${esc(label(r))}</span><span>${lead(r)}${unit(r) ? `, ${unit(r)}` : ''}</span></div>`).join('')}${l.length > n ? `<em>and ${l.length - n} more. Click for all</em>` : ''}` }
-$('ring').addEventListener('click', e => { const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return; const l = rows(k); if (!l.length) return; choose(null); open($('ring'), [{ html: `<b>${esc(heading(k, l.length))}</b>`, tag: 'p' }, ...l.map((r, i) => ({ t: label(r), s: [lead(r).replace(/&amp;/g, '&').replace(/&#39;/g, '\u2019'), unit(r)].filter(Boolean).join(', '), cut: !i, go: () => lookAt(r) }))]) })
+export const peek = k => { const l = rows(k), n = 14; return `<b>${esc(heading(k, many(l, k)))}</b>${l.slice(0, n).map(r => `<div class="pk"><span>${esc(label(r))}</span><span>${lead(r)}${unit(r) ? `, ${unit(r)}` : ''}</span></div>`).join('')}${l.length > n ? `<em>and ${l.length - n} more. Click for all</em>` : ''}` }
+$('ring').addEventListener('click', e => { const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return; const l = rows(k); if (!l.length) return; choose(null); const top = l.slice(0, 250); open($('ring'), [{ html: `<b>${esc(heading(k, many(l, k)))}</b>${l.length > 250 ? ' The closest 250 are here. Open a state for all of its seats.' : ''}`, tag: 'p' }, ...top.map((r, i) => ({ t: label(r), s: [lead(r).replace(/&amp;/g, '&').replace(/&#39;/g, '\u2019'), unit(r)].filter(Boolean).join(', '), cut: !i, go: () => lookAt(r) }))]) })
 $('ring').addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const k = e.target.closest('[data-k]')?.dataset.k; choose(k ? peek(k) : null, e) }); $('ring').addEventListener('pointerleave', () => choose(null))

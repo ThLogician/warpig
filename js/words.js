@@ -15,6 +15,7 @@ export const WORDS = [
     ['ev', 'Electoral votes', 'Each state has as many as it has members of the House and Senate together, and DC has three. It takes 270 of 538 to win.'],
     ['tip', 'Tipping point', 'Put the states in order, from the winner\u2019s best to the worst. The tipping point is the one that takes the winner over the line.'],
     ['large', 'At-large', 'A seat that a whole state votes for. Early on, some states chose every member of the House that way, which was called a general ticket.'],
+    ['floterial', 'Floterial district', 'A district laid over two or more others. Each of those is too big for the seats it has, so together they share one more. New Hampshire\u2019s House has dozens of them.'],
     ['special', 'Special election', 'A vote to fill a seat that came open before its term was over.'],
   ]],
   ['People and places', [

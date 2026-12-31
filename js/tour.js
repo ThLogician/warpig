@@ -7,7 +7,7 @@ const STOPS = {
   explore: [
     { at: '#us', t: 'Every race on one map', s: () => `${touch() ? 'Tap' : 'Point at'} a state for its numbers${touch() ? ', and tap it again' : ', and click it'} to go in. Dark means safe, light means close.` },
     { at: '#slide', t: 'Any election since 1788', s: 'Drag the slider to change the year. The button at its left plays them one after another.' },
-    { at: '#bKind', t: 'Four offices', s: 'House, President, Senate and governor. The T key steps through them.' },
+    { at: '#bKind', t: 'Six offices', s: 'President, Senate, governor and House, and every state\u2019s own Senate and House. The T key steps through them.' },
     { at: '#ring', t: 'The ring', s: 'Every seat, from safe to close. Point at a slice to see which ones are in it.' },
     { at: '#party', t: 'Parties', s: 'Open a party for its colors and its shades.' },
     { at: '#bCompare', t: 'Compare', s: 'Put any two elections side by side and see how far every race moved.' },

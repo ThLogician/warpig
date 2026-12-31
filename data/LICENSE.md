@@ -60,6 +60,23 @@ These files are adapted from several open collections, most of them gathered by 
 
 What was changed: everything was put in one format by state, seat and year, and candidates' party lines were added together. Full names were added, slips were fixed, and seat totals were compared with each Congress's known party totals. Before 1840, many races survive only as shares of the vote or as the winner's name, and the app says so. Older county returns are often incomplete, so they don't always add up to the state's total.
 
+## State legislatures: `votes/U*.json`, `votes/L*.json` and `leg/`
+
+`U` is a state's upper chamber and `L` its lower one. `leg/` holds the districts each election was held on, and `leg/i.json` says which file goes with which year. `leg/flat/` holds the same districts laid flat for the national map, and `leg/all.json` is a bundle of them for offline use. Because some rows come from Wikipedia, these results are shared under CC BY-SA 4.0, like the tables they come from.
+
+| What | Source |
+| --- | --- |
+| Results to 2022 | Carl Klarner, *State Legislative Election Returns, 1967-2022*, Harvard Dataverse (CC0), by way of zwolk46/vote |
+| 2023 and 2025 | State election offices, by way of zwolk46/vote |
+| 2024 | MIT Election Data and Science Lab, by way of zwolk46/vote. Where its file leaves districts out, the tables of Wikipedia's articles on that election (CC BY-SA 4.0), by way of 903124/Open-Source-Election |
+| November 2026 | MIT Election Data and Science Lab (MEDSL/2026-elections-official), OpenElections, Wikipedia's articles (CC BY-SA 4.0), and the states' own counts as of November 6 by way of Push's US 2026 general election results (CC0). Illinois: irockwell/Illinois-2026-General-Election, from its counties' counts. Massachusetts: winners as MultiState and Wikipedia list them. Winners in states that had already seated their new members: Open States (openstates/people, CC0) |
+| Districts | US Census Bureau, TIGER/Line and cartographic boundary files, 2000 to 2026 |
+| Virginia's House districts of 2019 and 2021 | The court's plan, block by block, from the state's own file by way of erikalopresti/virginia-voting-precincts |
+| North Carolina's districts of 2020 | Drawn from the text of Session Laws 2019-219 and 2019-220 |
+| Mississippi's Senate districts of 2019 | Drawn from Joint Resolution 202 of 2019 |
+
+What was changed: everything was put in one format, party lines were added together, names were given back their capitals and spaces, and stray write-ins were counted together. Winners in November 2026 were checked against each state's seated members where those were listed. A seat that wasn't up shows whoever won it last, so vacancies, appointments and changes of party in between aren't there. Alabama's Senate in 2026 is on 2022's lines, because the Census Bureau hasn't published the two districts a federal court redrew. No file of the lines was found for 2000 in Arkansas, California, Florida, Hawaii, Kentucky, Maine, Minnesota, Montana, Texas and New Hampshire's House, or for 2002 in Arizona, Georgia, Maine, Montana, North Carolina, New Hampshire, Rhode Island's Senate, and Massachusetts's and South Carolina's Houses.
+
 ## `cty/` and `past/`
 
 `cty/` holds each state's counties as they were in each period, adapted from the Newberry Library's *Atlas of Historical County Boundaries* (John H. Long, editor) and, for recent years, the US Census Bureau. `past/` holds the congressional districts of the 1st to 94th Congresses, adapted from Jeffrey B. Lewis, Brandon DeVine, Lincoln Pitcher and Kenneth C. Martis (https://cdmaps.polisci.ucla.edu). Shapes are simplified, and small gaps between neighbors were closed.

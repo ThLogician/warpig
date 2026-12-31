@@ -1,7 +1,8 @@
 // The flat national map: states or districts over shaded relief, with small-state buttons. Also the lines every state view is drawn from: districts since 1789, and counties as they were.
 import { S, STATES, load, congress } from './model.js'
-import { now, races, main, stateFill, fill, REDREW, within, mapOf } from './results.js'
-import { $ } from './ui.js'
+import { now, races, main, stateFill, fill, REDREW, within, mapOf, byDistrict, held, together } from './results.js'
+import { LEG, shape, loadLines, flatLines, from } from './legs.js'
+import { $, say } from './ui.js'
 import { LOOK, hair, lettering } from './looks.js'
 const svg = $('us'), SMALL = ['NH', 'VT', 'MA', 'RI', 'CT', 'NJ', 'DE', 'MD'], ASPECT = 975 / 610
 const NUDGE = { LA: [-10, 0], FL: [14, 4], MI: [12, 24], ID: [0, 16], KY: [8, 2], CA: [-8, 0], WV: [-4, 5], HI: [-14, -12], AK: [0, -4], MN: [-4, 0], VA: [8, 3], NY: [4, 0], TN: [0, 1], OK: [8, 0] }
@@ -32,7 +33,7 @@ function extras() {
     const l = races(s).filter(r => r.d), [dx, dy] = { ME: [6, -34], NE: [12, 12] }[s] ?? [NUDGE[s]?.[0] ?? 0, (NUDGE[s]?.[1] ?? 0) + 12], c = shapes[s].c, y = c[1] + (s === 'ME' ? -14 : 0) + (s === 'ME' ? -20 : dy) / scale(); l.forEach((r, i) => { const x = Math.min(c[0] + dx, 973 - l.length / 2 * (side + 2)) + (i - l.length / 2) * (side + 2); o.push(`<g class="sq" data-s="${s}" data-d="${r.d}"><rect x="${x - 3}" y="${y - 3}" width="${side + 6}" height="${side + 12}" fill="transparent" stroke="none"/><rect class="q" x="${x}" y="${y}" width="${side}" height="${side}" rx="${3 / scale()}" style="fill:${fill(r)}"/><text x="${x + side / 2}" y="${y + side / 2}" style="font-size:${(z < .55 ? 10.5 : 12) / z}px">${k === 'P' ? r.d : 'S'}</text></g>`) })
   } $('gX').innerHTML = o.join('')
 }
-export function mark(a) { const h = $('gH'); if (h) h.setAttribute('d', !a ? '' : a[1] === null || now().k !== 'H' ? Object.keys(shapes).filter(s => within(s, now().y) === a[0]).map(s => shapes[s].d).join('') : $('gD').querySelector(`[data-s="${a[0]}"][data-d="${a[1]}"]`)?.getAttribute('d') ?? '') }
+export function mark(a) { const h = $('gH'); if (h) h.setAttribute('d', !a ? '' : a[1] === null || !byDistrict(now().k) ? Object.keys(shapes).filter(s => within(s, now().y) === a[0]).map(s => shapes[s].d).join('') : $('gD').querySelector(`[data-s="${a[0]}"][data-d="${LEG(now().k) ? shape(a[1]) : a[1]}"]`)?.getAttribute('d') ?? '') }
 
 // ---- districts, unpacked from the same small files the state view uses ----
 // From the first Congress to the 94th, each version of a state's map is a small file of its own. Later ones share a file for each state, and lines first used in 2026 sit apart: the other states kept the ones from 2024.
@@ -40,8 +41,8 @@ const version = async (st, n) => {
   if (n < 95) { const l = (await load('data/past/i.json'))[st]?.findLast(v => v[0] <= n); return l && load(`data/past/${st}-${l[1]}.json`) }
   if (n > 119) { if (REDREW.includes(st)) return (await load('data/lines/2026.json'))[st]; n = 119 } const f = await load(`data/lines/${st}.json`), k = Object.keys(f).find(k => { const [a, b] = k.split('_').map(Number); return n >= a && n <= b }); return k && f[k]
 }
-export async function lines(st, n) { if (n === undefined) { const q = mapOf(st); if (q) return q.geo; n = congress(now().y) } const v = await version(st, n); return v && unpack(v) }
-export async function whole(st, n = congress(now().y)) { const v = await version(st, n); return v && rim(v) }
+export async function lines(st, n) { if (n === undefined) { const { k, y } = now(); if (LEG(k)) { const v = await loadLines(st, k, y); return v && unpack(v) } const q = mapOf(st); if (q) return q.geo; n = congress(y) } const v = await version(st, n); return v && unpack(v) }
+export async function whole(st, n) { const { k, y } = now(); if (n === undefined && LEG(k)) { const v = await loadLines(st, k, y); if (v) return rim(v); n = Math.floor(congress(y)) } const v = await version(st, n ?? congress(y)); return v && rim(v) }
 // Counties as they were that year: { geo, edge, names }
 export async function counties(st, y = now().y) { const l = (await load('data/cty/i.json'))[st]; if (!l) return null; const v = await load(`data/cty/${st}-${l.findLast(a => a <= y) ?? l[0]}.json`); return { geo: unpack(v), edge: rim(v), names: v.n } }
 // The outside edge of all the districts together: the borders that only one district touches, joined end to end
@@ -75,17 +76,17 @@ const flatShapes = (st, g) => g.features.map(f => [f.properties.d, f.geometry.co
 export const flat = async (n, own) => { const all = n > 118 ? await load(`data/flat/${n}.json`).catch(() => null) : null; return Object.fromEntries(await Promise.all(Object.keys(STATES).map(async s => { const q = own && mapOf(s); if (q) return [s, flatShapes(s, q.geo)]; if (all) return [s, all[s]]; const v = await version(s, n).catch(() => null); return [s, v ? flatten(s, v) : []] }))) }
 let shown = null
 async function districts() {
-  const tag = () => `${now().y}|${now().chart?.m ? Object.keys(STATES).map(s => mapOf(s)?.t ?? '').join() : ''}`, y = tag(); if (shown === y) return; const all = await flat(congress(now().y), true); if (y !== tag() || shown === y) return
-  $('gD').innerHTML = Object.entries(all).map(([s, l]) => l.map(([d, p]) => `<path class="ds" data-s="${s}" data-d="${d}" d="${p}"/>`).join('')).join(''); shown = y
+  const tag = () => LEG(now().k) ? now().k + Object.keys(STATES).map(s => from(s, now().k, now().y)).join() : `${now().y}|${now().chart?.m ? Object.keys(STATES).map(s => mapOf(s)?.t ?? '').join() : ''}`, y = tag(); if (shown === y) return; const [all, lost] = LEG(now().k) ? await flatLines(now().k, now().y) : [await flat(congress(now().y), true)]; if (y !== tag() || shown === y) return
+  $('gD').classList.toggle('fine', LEG(now().k)); $('gD').innerHTML = (LEG(now().k) ? Object.keys(STATES).map(s => [s, all[s] ?? [[0, shapes[s].d]]]) : Object.entries(all)).map(([s, l]) => l.map(([d, p]) => `<path class="ds" data-s="${s}" data-d="${d}" d="${p}"/>`).join('')).join(''); shown = lost ? null : y; if (lost) say('Every district of that election needs the internet the first time')   // a state whose lines nobody has stays in one piece
 }
 export async function paint(quick) {
-  if (!$('gS')) return; const { k, y } = now(), byD = k === 'H' && S.set.national === 'districts', stripes = S.set.flips && !S.cmp; let f = ''; if (!quick && boxed.includes('DC') !== (k === 'P' && y > 1960)) return boxes()
+  if (!$('gS')) return; const { k, y } = now(), byD = byDistrict(k) && S.set.national === 'districts', leg = LEG(k), stripes = S.set.flips && !S.cmp; let f = ''; if (!quick && boxed.includes('DC') !== (k === 'P' && y > 1960)) return boxes()
   if (S.set.relief && !$('gR').hasAttribute('href')) $('gR').setAttribute('href', 'data/relief.webp'); $('gR').style.display = S.set.relief ? '' : 'none'; $('gS').style.display = byD ? 'none' : ''; $('gT').style.display = byD ? 'none' : ''; $('gX').style.display = byD ? 'none' : ''
   const g = $('gD'); byD ? g.removeAttribute('hidden') : g.setAttribute('hidden', ''); g.style.display = byD ? '' : 'none'; const tint = {}; for (const s in shapes) tint[s] = stateFill(s)
   for (const e of svg.querySelectorAll('.st')) e.style.fill = tint[e.dataset.s]
   for (const e of svg.querySelectorAll('.sm rect')) e.style.fill = tint[e.parentNode.dataset.s]
-  if (!byD) { extras(); if (k !== 'H' && stripes) for (const s in shapes) if (main(within(s, y))?.flip) f += `<path d="${shapes[s].d}"/>` }
-  if (byD && !quick) { await districts(); const c = {}, one = {}; for (const s in STATES) { const l = races(s); for (const r of l) c[s + r.d] = r; if (l.length === 1) one[s] = l[0] } for (const e of g.children) { const r = c[e.dataset.s + e.dataset.d] ?? one[e.dataset.s]; e.style.fill = r ? fill(r) : '#2f3036'; if (r?.flip && stripes) f += `<path d="${e.getAttribute('d')}"/>` } }
+  if (!byD) { extras(); if (!byDistrict(k) && stripes) for (const s in shapes) if (main(within(s, y))?.flip) f += `<path d="${shapes[s].d}"/>` }
+  if (byD && !quick) { await districts(); const c = {}, one = {}; if (leg) for (const s in STATES) { const on = {}; if (S.set.heldLeg && !S.cmp) for (const r of held(s)) c[s + shape(r.d)] = r; for (const r of races(s)) (on[shape(r.d)] ??= []).push(r); for (const g in on) c[s + g] = together(on[g]) } else for (const s in STATES) { const l = races(s); for (const r of l) c[s + r.d] = r; if (l.length === 1) one[s] = l[0] } for (const e of g.children) { const r = c[e.dataset.s + e.dataset.d] ?? one[e.dataset.s]; e.style.fill = r ? fill(r) : leg && e.dataset.d === '0' ? tint[e.dataset.s] : '#2f3036'; if (r?.flip && stripes) f += `<path d="${e.getAttribute('d')}"/>` } }
   $('gF').innerHTML = f; coat()
 }
 // ---- the country in a look ----

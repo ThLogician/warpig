@@ -1,5 +1,6 @@
 // Which states work without internet. Virginia comes with the app, and any state he opens is kept. This list adds whole states, census blocks included, or lets them go.
 import { S, STATES, EVERY, MORE, load } from './model.js'
+import { legs, always } from './legs.js'
 import { num, say } from './ui.js'
 import { FRESH } from './plan.js'
 export const DATA = 'data-2'
@@ -7,7 +8,7 @@ export const light = s => [`data/lines/${s}.json`, `data/units/${s}.json`, `data
 const mb = b => b < 1e6 ? '<1 MB' : `${num(b / 1e6)} MB`
 async function files(c, s, get) {   // everything one state is made of, once its two lists are here
   const read = async u => (await (await c.match(u) ?? (get ? (await grab(c, u), await c.match(u)) : null))?.json()) ?? null, l = light(s), [o, b, p, q] = [await read(`data/official/${s}.json`), await read(`data/blocks/${s}/i.json`), await read('data/past/i.json'), await read('data/cty/i.json')]
-  return { list: [...l, ...Object.keys(o ?? {}).filter(k => o[k].b).map(k => `data/cuts/${s}-${k}.bin`), ...(b ? [`data/blocks/${s}/ids.bin`, ...b.chunks.map((_, i) => `data/blocks/${s}/${i}.bin`)] : []), ...(p?.[s] ?? []).map(v => `data/past/${s}-${v[1]}.json`), ...(q?.[s] ?? []).map(y => `data/cty/${s}-${y}.json`)], known: !!(o && b && p && q) }
+  await legs().catch(() => 0); return { list: [...l, ...always(s), ...Object.keys(o ?? {}).filter(k => o[k].b).map(k => `data/cuts/${s}-${k}.bin`), ...(b ? [`data/blocks/${s}/ids.bin`, ...b.chunks.map((_, i) => `data/blocks/${s}/${i}.bin`)] : []), ...(p?.[s] ?? []).map(v => `data/past/${s}-${v[1]}.json`), ...(q?.[s] ?? []).map(y => `data/cty/${s}-${y}.json`)], known: !!(o && b && p && q) }
 }
 const have = async (keys, c, s) => { if (!keys.has(`data/units/${s}.json`)) return 0; const { list, known } = await files(c, s); return known && list.every(u => keys.has(u)) ? 2 : 1 }
 const busy = new Map()
@@ -17,7 +18,7 @@ async function add(s, tell) {
   const c = await caches.open(DATA), { list } = await files(c, s, true); let n = 0, at = 0, stop = false; busy.set(s, () => { stop = true })
   const some = async () => { while (at < list.length && !stop) { const u = list[at++]; if (!await c.match(u)) await grab(c, u); tell(++n / list.length) } }; try { await Promise.all([some(), some(), some(), some(), some()]); if (stop) throw Error('stopped') } finally { busy.delete(s) }
 }
-async function drop(s) { const c = await caches.open(DATA); for (const r of await c.keys()) { const u = new URL(r.url).pathname; if (new RegExp(`/data/(?:(?:lines|units|water|shapes|official|people|more|new|roads|recent)/${s}\\.\\w+|(?:cuts|past|cty)/${s}-.*|blocks/${s}/.*)$`).test(u)) await c.delete(r) } }
+async function drop(s) { const c = await caches.open(DATA); for (const r of await c.keys()) { const u = new URL(r.url).pathname; if (new RegExp(`/data/(?:(?:lines|units|water|shapes|official|people|more|new|roads|recent)/${s}\\.\\w+|(?:cuts|past|cty|leg)/${s}-.*|blocks/${s}/.*)$`).test(u)) await c.delete(r) } }
 // Keep Every State goes on after the window is closed, and shows how far it is when it's opened again
 let got = {}, tell = () => {}, all = false
 const why = e => e.message === 'stopped' ? 'stopped' : e.name === 'QuotaExceededError' ? 'no room' : 'didn\u2019t finish'
@@ -28,7 +29,7 @@ async function every(l) {
 // After an update, states he keeps in full get the few small files that came with it, so they stay complete
 export async function mend() {
   const c = await caches.open(DATA), root = new URL('./', document.baseURI).pathname, keys = new Set((await c.keys()).map(r => new URL(r.url).pathname.replace(root, '')))
-  for (const [s] of EVERY) if (s !== 'VA' && keys.has(`data/blocks/${s}/ids.bin`)) { const { list, known } = await files(c, s), miss = known ? list.filter(u => !keys.has(u)) : []; if (miss.length < 5) for (const u of miss) await grab(c, u) }
+  for (const [s] of EVERY) if (s !== 'VA' && keys.has(`data/blocks/${s}/ids.bin`)) { const { list, known } = await files(c, s), miss = known ? list.filter(u => !keys.has(u)) : []; if (miss.length < 20) for (const u of miss) await grab(c, u) }
 }
 export async function page(p) {
   const was = { ...got }; let c, keys, sizes; try { c = await caches.open(DATA); const root = new URL('./', document.baseURI).pathname; keys = new Set((await c.keys()).map(r => new URL(r.url).pathname.replace(root, ''))); sizes = await load('data/sizes.json') } catch { p.innerHTML = '<h2>Offline</h2><p>This browser isn\u2019t letting WarPig keep files. Install it as an app, or use a normal window.</p>'; return }

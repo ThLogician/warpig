@@ -1,6 +1,7 @@
 // How a state or the whole country voted over the years: the small chart in the right column, the large one, and the House seats filled between elections.
 import { S, SHADE, load, congress } from './model.js'
-import { now, tones, party, rank, OFFICE, PLACES, leadOf, longDay, id, within } from './results.js'
+import { now, tones, party, rank, OFFICE, ORDER, PLACES, leadOf, longDay, id, within } from './results.js'
+import { LEG } from './legs.js'
 import { $, esc, dialog, open } from './ui.js'
 import { jump, lookAt } from './app.js'
 let T, X, asked
@@ -20,9 +21,9 @@ function svg(l, w, h, at) {
   }).join('')
   return `<svg viewBox="-1 -2 ${w + 2} ${h + 4}" preserveAspectRatio="none" role="img" aria-label="${esc(l.length ? `${l[0].y} to ${l.at(-1).y}. ${words(l.find(q => q.y === at) ?? l.at(-1))}` : '')}">${o}<path d="M0 ${mid}H${w}" stroke="var(--ink)" stroke-width=".8" stroke-dasharray="3 3" opacity=".55" pointer-events="none"/></svg>`
 }
-const NAME = { H: 'Seats', P: 'Margins', S: 'Senate races', G: 'Governor\u2019s races' }, US = { H: 'House seats', P: 'Electoral votes', S: 'Senate seats', G: 'Governors' }
+const NAME = { H: 'Seats', P: 'Margins', S: 'Senate races', G: 'Governor\u2019s races', U: 'Senate seats', L: 'House seats' }, US = { H: 'House seats', P: 'Electoral votes', S: 'Senate seats', G: 'Governors', U: 'State senate seats', L: 'State house seats' }
 export function chart(st) {   // the small one, around the year on screen
-  const { k, y } = now(), l = past(k, st ? within(st, y) : 'US'); if (l.length < 3) return ''; const n = k === 'H' || !st ? 26 : 30; let i = l.findIndex(q => q.y >= y); if (i < 0) i = l.length - 1; const from = Math.max(0, Math.min(l.length - n, i > l.length - n ? l.length - n : i - (n >> 1))), part = l.slice(from, from + n)
+  const { k, y } = now(), l = past(k, st ? within(st, y) : 'US'); if (l.length < 3) return ''; const n = k === 'H' || LEG(k) || !st ? 26 : 30; let i = LEG(k) ? Math.max(0, l.findLastIndex(q => q.y <= y)) : l.findIndex(q => q.y >= y); if (i < 0) i = l.length - 1; const from = Math.max(0, Math.min(l.length - n, i > l.length - n ? l.length - n : i - (n >> 1))), part = l.slice(from, from + n)
   return `<div class="tale"><div class="th"><b>${st ? NAME[k] : US[k]}</b><button data-tale>Every Year</button></div><div class="tb" data-from="${from}">${svg(part, 260, 74, y)}</div><div class="ty"><span>${part[0].y}</span><span id="tw">${esc(words(l.find(q => q.y === y) ?? l[i]))}</span><span>${part.at(-1).y}</span></div></div>`
 }
 export function wire(box, st) {
@@ -30,9 +31,9 @@ export function wire(box, st) {
   b.onpointermove = e => { const q = at(e); if (q) tw.textContent = `${q.y}: ${words(q)}` }; b.onpointerleave = () => { tw.textContent = was }; b.onclick = e => { const q = at(e); if (q) jump(k, q.y) }; box.querySelector('[data-tale]').onclick = () => large(k, st ? within(st, y) : 'US')
 }
 export function large(k = now().k, st = S.st ?? 'US') {
-  const d = dialog(`<div class="big"><div class="top"><select id="ts" aria-label="Place"><option value="US">United States</option>${Object.entries(PLACES).map(([s, n]) => `<option value="${s}" ${s === st ? 'selected' : ''}>${n}</option>`).join('')}</select><div class="seg" role="radiogroup" aria-label="Office">${['P', 'S', 'G', 'H'].map(x => `<button role="radio" data-k="${x}" aria-checked="${x === k}">${OFFICE[x]}</button>`).join('')}</div><button data-x aria-label="Close">\u2715</button></div><p id="tq" aria-live="polite"></p><div class="tl" tabindex="0"></div><p class="dim" id="tn"></p></div>`); d.classList.add('wide'); d.addEventListener('close', () => d.classList.remove('wide'), { once: true })
+  const d = dialog(`<div class="big"><div class="top"><select id="ts" aria-label="Place"><option value="US">United States</option>${Object.entries(PLACES).map(([s, n]) => `<option value="${s}" ${s === st ? 'selected' : ''}>${n}</option>`).join('')}</select><div class="seg" role="radiogroup" aria-label="Office">${ORDER.map(x => `<button role="radio" data-k="${x}" aria-checked="${x === k}">${OFFICE[x]}</button>`).join('')}</div><button data-x aria-label="Close">\u2715</button></div><p id="tq" aria-live="polite"></p><div class="tl" tabindex="0"></div><p class="dim" id="tn"></p></div>`); d.classList.add('wide'); d.addEventListener('close', () => d.classList.remove('wide'), { once: true })
   const show = () => {
-    const l = past(k, st), box = d.querySelector('.tl'), q = d.querySelector('#tq'), y = now().k === k ? now().y : 0, w = Math.max(box.clientWidth || 640, l.length * 13), i0 = l.findIndex(x => x.y === y); d.querySelector('#tn').textContent = !l.length ? '' : l[0].parts ? `Each bar is one election, ${l[0].y} to ${l.at(-1).y}. Tap one to see its map.${k === 'S' || k === 'G' ? ' Everyone in office once that year\u2019s winners were in.' : ''}` : 'Democrats rise above the line and Republicans fall below it. The taller the bar, the bigger the win. Tap one to see its map.'
+    const l = past(k, st), box = d.querySelector('.tl'), q = d.querySelector('#tq'), y = now().k === k ? now().y : 0, w = Math.max(box.clientWidth || 640, l.length * 13), i0 = l.findIndex(x => x.y === y); d.querySelector('#tn').textContent = !l.length ? '' : l[0].parts ? `Each bar is one election, ${l[0].y} to ${l.at(-1).y}. Tap one to see its map.${k === 'S' || k === 'G' || LEG(k) ? ' Everyone in office once that year\u2019s winners were in.' : ''}` : 'Democrats rise above the line and Republicans fall below it. The taller the bar, the bigger the win. Tap one to see its map.'
     if (!l.length) { box.innerHTML = '<p>Nothing on record.</p>'; q.textContent = ''; return } box.innerHTML = `<div style="width:${w}px">${svg(l, w, 230, y)}<div class="yr">${l.map((x, i) => x.y % (l.length > 70 ? 20 : 10) === 0 && l.findIndex(z => z.y === x.y) === i ? `<span style="left:${(i + .5) / l.length * 100}%">${x.y}</span>` : '').join('')}</div></div>`; box.querySelector('svg').style.height = '230px'
     const say = x => { q.innerHTML = x ? `<b>${x.y}</b> ${esc(words(x))}` : '' }; say(l[i0] ?? l.at(-1)); box.scrollLeft = (i0 < 0 ? l.length : i0) / l.length * w - box.clientWidth / 2; const at = e => l[+(e.target.closest('[data-i]')?.dataset.i ?? NaN)]
     box.onpointermove = e => { const x = at(e); if (x) say(x) }; box.onclick = e => { const x = at(e); if (x) { d.close(); jump(k, x.y, st === 'US' ? undefined : st) } }

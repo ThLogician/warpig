@@ -4,7 +4,7 @@ import { $, esc, dialog, say, save } from './ui.js'
 import { play1 } from './app.js'
 const K = k => k.split(' ').map(x => x === '+' || x === 'to' ? x : `<kbd>${x}</kbd>`).join(' ')
 const KEYS = [
-  ['Exploring', [['Left Right', 'One election back or forward'], ['Down Up', 'Several elections at once'], ['Space', 'Play through the years, and stop'], ['T', 'Next office: House, President, Senate, governor'], ['V', 'Open Virginia, or close a state'], ['S', 'Map source'], ['M', 'Margins. Then 1 or 2 for a ready-made set'], ['C', 'Compare'], ['D', 'Draw districts'], ['Shift', 'Hold for votes in place of percents'], ['Esc', 'Close or go back']]],
+  ['Exploring', [['Left Right', 'One election back or forward'], ['Down Up', 'Several elections at once'], ['Space', 'Play through the years, and stop'], ['T', 'Next office: House, President, Senate, governor, State Senate, State House'], ['V', 'Open Virginia, or close a state'], ['S', 'Map source'], ['M', 'Margins. Then 1 or 2 for a ready-made set'], ['C', 'Compare'], ['D', 'Draw districts'], ['Shift', 'Hold for votes in place of percents'], ['Esc', 'Close or go back']]],
   ['Drawing', [['1 to 9', 'Choose a district. Type 1 2 quickly for 12'], ['0', 'Erase'], ['F', 'Paint'], ['E', 'Eraser'], ['H', 'Hand, to move the map'], ['Space', 'Hold to move the map for a moment'], ['G', 'Paint level: county, city, precinct, block'], ['[ ]', 'Smaller or larger brush'], ['X', 'Next unfinished district'], ['O', 'Custom layers, on and off'], ['V', 'Next view: Statistics, Analyze and the rest'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y', 'Redo'], ['Ctrl', 'Hold and drag to paint a box']]],
   ['The map', [['B', 'Streets, on and off'], ['L', 'Topographic, on and off'], ['3', 'Tilt the map and raise the buildings'], ['P', 'How each precinct votes'], ['N', 'Population numbers']]],
   ['Editing results', [['1 to 9', 'Choose a party, in the order of its buttons'], ['0', 'Clicks make a tossup'], ['Shift', 'Hold and click to type a margin'], ['Ctrl + Z', 'Undo'], ['Ctrl + Y', 'Redo'], ['Enter', 'Done editing']]],
@@ -12,6 +12,14 @@ const KEYS = [
 export function keys() { dialog(`<h2>Shortcuts</h2>${S.set.keys ? '' : '<p class="warn">Single-key shortcuts are off. Settings, Controls turns them back on.</p>'}<div class="keys">${KEYS.map(([t, l]) => `<section><h3>${t}</h3>${l.map(([k, w]) => `<div><span>${K(k)}</span><span>${w}</span></div>`).join('')}</section>`).join('')}</div><p class="dim">On a Mac, use Command in place of Ctrl. Hold Shift with G or V to step back.</p><div class="row"><button data-x>Close</button></div>`) }
 // Newest first. go: what "Show Me" opens
 export const NEWS = [
+  ['2.2.0', 'December 31, 2026', [
+    ['State legislatures', 'State Senate and State House are in the office menu now: every regular election from 2000 to 2026. Point at a district for each candidate\u2019s votes and share, point at a state for its whole chamber, or open it to see its map.', 'L'],
+    ['The lines of the time', 'Each election is drawn on the districts it was held on, including the House map a court drew for Virginia in 2019. For some states in 2000 and 2002, WarPig has no file of the lines, so it shows the whole state and the ring.'],
+    ['Seats that weren\u2019t up', 'Many senates elect half their members at a time. The rest are in a darker shade, with the year each one won. Map Held Districts, in Settings, turns that off.'],
+    ['All the usual tools', 'Compare two years, change the results on a map of your own, play through the timeline, or show every district in the country at once. The results work offline too, and so do Virginia\u2019s maps.'],
+    ['Not counted yet', 'For November 2026, Hawaii, Kansas, Maine, Massachusetts, Nevada, North Dakota, Oregon, Tennessee, West Virginia, Montana\u2019s Senate and much of New York have winners but no vote counts in WarPig\u2019s sources. Each card says so.'],
+    ['One fix', 'If you tapped Update right after opening WarPig, the new version could take a few minutes to show up. From the next update on, it switches right away.'],
+  ]],
   ['2.1.0', 'December 28, 2026', [
     ['Split precincts keep your blocks', 'At the Precinct level, each district\u2019s part of a split precinct now paints like a precinct of its own, and so does the empty part. Paint a few blocks, go back to Precinct, and one tap fills in the rest without touching them. County and City still fill everything.'],
     ['Things open faster', 'States, drawings and windows get ready while you\u2019re looking at something else, so most of them are there when you tap. The national map is up before the rest of WarPig has loaded.'],
