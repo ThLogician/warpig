@@ -12,6 +12,10 @@ const KEYS = [
 export function keys() { dialog(`<h2>Shortcuts</h2>${S.set.keys ? '' : '<p class="warn">Single-key shortcuts are off. Settings, Controls turns them back on.</p>'}<div class="keys">${KEYS.map(([t, l]) => `<section><h3>${t}</h3>${l.map(([k, w]) => `<div><span>${K(k)}</span><span>${w}</span></div>`).join('')}</section>`).join('')}</div><p class="dim">On a Mac, use Command in place of Ctrl. Hold Shift with G or V to step back.</p><div class="row"><button data-x>Close</button></div>`) }
 // Newest first. go: what "Show Me" opens
 export const NEWS = [
+  ['2.2.1', 'January 1, 2027', [
+    ['Votes at once', 'Hold Shift over a card and its percents turn into votes right away. Before, nothing happened until you moved the pointer. It works on precincts now, and in Compare, where it shows how many votes each candidate gained or lost.'],
+    ['Smoother pointing', 'The card keeps up with the pointer on the biggest State House maps. And the state you\u2019re pointing at gets ready in smaller steps, so it stays out of your way.'],
+  ]],
   ['2.2.0', 'December 31, 2026', [
     ['State legislatures', 'State Senate and State House are in the office menu now: every regular election from 2000 to 2026. Point at a district for each candidate\u2019s votes and share, point at a state for its whole chamber, or open it to see its map.', 'L'],
     ['The lines of the time', 'Each election is drawn on the districts it was held on, including the House map a court drew for Virginia in 2019. For some states in 2000 and 2002, WarPig has no file of the lines, so it shows the whole state and the ring.'],

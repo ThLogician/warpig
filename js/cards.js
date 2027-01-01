@@ -6,29 +6,33 @@ import { esc, num, dialog } from './ui.js'
 import { termSpecials } from './story.js'
 const H = document.getElementById('hover'), bright = () => document.documentElement.dataset.theme === 'light'
 export const ink = p => p === 'D' || p === 'R' ? `class="m ${p}"` : p ? `class="m" style="color:${tones(p)[bright() ? 1 : 3]}"` : 'class="m"'
-const bar = (name, n, total, p, votes, tail) => `<div class="bar" style="background:linear-gradient(90deg,${tones(p)[1]} ${total ? n / total * 100 : 0}%,${tones(p)[3]}66 0)"><span>${esc(name)}</span><span>${tail ?? (votes ? num(n) : (n / total * 100).toFixed(2) + '%')}</span></div>`
+// A share and the votes behind it are both in the card from the start. Shift only changes which one shows (see shifted in app.js), so it answers at once
+export const both = (share, votes) => `<span class="share">${share}</span><span class="votes">${votes}</span>`
+const bar = (name, n, total, p, cell) => `<div class="bar" style="background:linear-gradient(90deg,${tones(p)[1]} ${total ? n / total * 100 : 0}%,${tones(p)[3]}66 0)"><span>${esc(name)}</span>${cell ?? both((n / total * 100).toFixed(2) + '%', num(n))}</div>`
+// Real votes, counted: not a lead or a share he typed in, nor a race whose sources have only the winner or the shares
+const counted = r => r.total > 1 && !r.bare && !r.share && !r.off && !r.t?.n && !r.t?.q
 const signed = v => `${v < -.005 ? '\u2212' : '+'}${Math.abs(v).toFixed(2)}`
-// Who led one race, and everyone's share or votes
-function body(r, votes) {
+// Who led one race, and everyone's share and votes
+function body(r) {
   if (r.off) return `<span class="m">Not up</span>${r.edited ? '<em>Switched off on your map</em>' : ''}`
   if (r.diff) return change(r)
-  const t = r.t ?? {}, known = r.total > 1 && !t.n, few = r.n > 1 ? r.n + 3 : 8, l = r.c.filter((q, i) => (q[3] || i < r.n) && (!r.pair || q[2] === 'D' || q[2] === 'R')), tot = r.pair || r.total, shares = t.q || r.share
+  const t = r.t ?? {}, known = r.total > 1 && !t.n, few = r.n > 1 ? r.n + 3 : 8, l = r.c.filter((q, i) => (q[3] || i < r.n) && (!r.pair || q[2] === 'D' || q[2] === 'R')), tot = r.pair || r.total, shares = t.q || r.share, cap = r.pair ? 'Two-party voteshare' : 'Voteshare'
   const head = r.wins ? tie(r) : !r.w ? 'Tossup' : r.bare ? leadOf(r.w, r.m) : r.only ? t.n && !t.o || t.leg || t.p && !known ? r.who : `${r.who}, no opponent` : `${r.who} +${r.m.toFixed(1)}`
-  return `<span ${ink(r.w)}>${esc(head)}</span>${r.bare ? '<em>Changed on your map</em>' : known ? `<em class="cap">${votes && !shares ? 'Votes' : r.pair ? 'Two-party voteshare' : 'Voteshare'}${r.share ? ', changed on your map' : ''}</em>${l.slice(0, few).map(q => bar(q[0], q[3], tot, q[2], votes && !shares, shares ? `${(+q[3]).toFixed(1)}%` : undefined)).join('')}${l.length > few ? `<em>and ${l.length - few} more</em>` : ''}` : r.n > 1 ? `<em class="cap">${r.c.slice(0, r.n).map(q => esc(q[0])).join(', ')}</em>` : ''}`
+  return `<span ${ink(r.w)}>${esc(head)}</span>${r.bare ? '<em>Changed on your map</em>' : known ? `<em class="cap">${shares ? cap : both(cap, 'Votes')}${r.share ? ', changed on your map' : ''}</em>${l.slice(0, few).map(q => bar(q[0], q[3], tot, q[2], shares ? `<span>${(+q[3]).toFixed(1)}%</span>` : undefined)).join('')}${l.length > few ? `<em>and ${l.length - few} more</em>` : ''}` : r.n > 1 ? `<em class="cap">${r.c.slice(0, r.n).map(q => esc(q[0])).join(', ')}</em>` : ''}`
 }
 const tie = r => { const o = {}; for (const p of r.wins) o[p] = (o[p] ?? 0) + 1; return Object.entries(o).sort((a, b) => b[1] - a[1]).map(([p, n]) => `${n} ${party(p, n === 1 ? 0 : 1)}`).join(', ') }
 function change(r) {   // each candidate's share, and how far it is from the same party's in the other map
   const o = r.was, head = `<span ${ink(r.w)}>${r.w ? `${leadOf(r.w, r.m)} shift` : o ? 'No change' : 'Nothing to compare with'}</span>`; if (!o || r.bare && o.bare) return head
-  const list = r.bare ? Object.entries(sharesOf(r)).map(([p, v]) => [party(p), p, v]) : r.c.filter(q => q[3]).slice(0, 5).map(q => [q[0], q[2], q[3] / (r.pair || r.total) * 100]), was = sharesOf(o), seen = new Set()
-  return `${head}<em class="cap">${esc(title(now(), 1))}, and the change since ${esc(title(against(), 1))}</em>${list.map(([n, p, v]) => { const b = seen.has(p) ? undefined : was[p]; seen.add(p); return bar(n, v, 100, p, false, `${v.toFixed(1)}% <b>${b === undefined ? 'new' : signed(v - b) + '%'}</b>`) }).join('')}`
+  const list = r.bare ? Object.entries(sharesOf(r)).map(([p, v]) => [party(p), p, v]) : r.c.filter(q => q[3]).slice(0, 5).map(q => [q[0], q[2], q[3] / (r.pair || r.total) * 100, q[3]]), was = sharesOf(o), seen = new Set(), then = counted(r) && counted(o) && o.c.reduce((m, q) => { m[q[2]] = (m[q[2]] ?? 0) + q[3]; return m }, {})
+  return `${head}<em class="cap">${esc(title(now(), 1))}, and the change since ${esc(title(against(), 1))}</em>${list.map(([n, p, v, q]) => { const b = seen.has(p) ? undefined : was[p], share = `${v.toFixed(1)}% <b>${b === undefined ? 'new' : signed(v - b) + '%'}</b>`, a = b === undefined ? undefined : then?.[p]; seen.add(p); return bar(n, v, 100, p, then ? both(share, `${num(q)} <b>${a === undefined ? 'new' : `${q < a ? '\u2212' : '+'}${num(Math.abs(q - a))}`}</b>`) : `<span>${share}</span>`) }).join('')}`
 }
 const notes = r => `${!r.diff && how(r) ? `<em>${esc(how(r))}</em>` : ''}${r.flip ? '<em>Changed parties since the last election</em>' : ''}`
-const special = (st, d, votes) => S.cmp ? '' : termSpecials(st).filter(x => x.d === d).map(x => `<hr><em class="cap">${x.day ? `${x.t.t ? 'Took the seat' : 'Special election'}${x.t.t ? ' ' : ', '}${longDay(x.day)}` : 'Took the seat partway through the term'}</em>${body(x, votes)}`).join('')
+const special = (st, d) => S.cmp ? '' : termSpecials(st).filter(x => x.d === d).map(x => `<hr><em class="cap">${x.day ? `${x.t.t ? 'Took the seat' : 'Special election'}${x.t.t ? ' ' : ', '}${longDay(x.day)}` : 'Took the seat partway through the term'}</em>${body(x)}`).join('')
 // ---- a state's legislature ----
 // One district: every race in it, and whoever wasn't up
-function district1(st, d, votes) {
+function district1(st, d) {
   const { k, y } = now(), { l, h } = here(st, d), title1 = `<b>${esc(district(st, k, d))}</b>`; if (!l.length && !h.length) return `${title1}<em>${S.cmp ? 'Nothing to compare here' : 'No result for this seat in WarPig\u2019s sources'}</em>`
-  const one = (r, i) => `${i ? '<hr>' : ''}${l.length > 1 && part(st, k, r.d) ? `<em class="cap">${part(st, k, r.d)}</em>` : ''}${body(r, votes)}${notes(r)}`
+  const one = (r, i) => `${i ? '<hr>' : ''}${l.length > 1 && part(st, k, r.d) ? `<em class="cap">${part(st, k, r.d)}</em>` : ''}${body(r)}${notes(r)}`
   return title1 + l.map(one).join('') + (l.length ? h.length ? `<em>Not up: ${h.map(x => `${esc(x.who)} (${x.w}), elected in ${x.since}`).join('; ')}</em>` : '' : `${h.map(x => `<span ${ink(x.w)}>${esc(x.who)}</span>`).join('<br>')}<em>Not up in ${y}. Elected in ${h[0].since}</em>`)
 }
 // The whole chamber. Up to 60 seats are buttons with their numbers. A bigger one is a small square for each seat, from the safest Democratic one to the safest Republican one
@@ -45,12 +49,12 @@ function chamber1(st) {
   return `<b>${PLACES[st]}</b><span ${ink(b && a[1] === b[1] ? null : a?.[0])}>${S.cmp ? `${t.map(([p, n]) => `${n} toward ${p}`).join(', ') || 'No change'}` : !a ? 'No leader' : b && a[1] === b[1] ? `Tied ${a[1]}\u2013${b[1]}` : `${party(a[0], 1)} ${a[1]}\u2013${t.slice(1).map(x => x[1]).join('\u2013') || 0}`}</span><em class="cap">${chamber(st, k)}${S.cmp ? '' : `<br>${upText(st, k, y)}`}</em>${squares(st)}`
 }
 // a: [state, district], or [state, null] for all of it. seat: a county on screen
-export function card([st, d], votes, county) {
-  const { k, y } = now(); if (LEG(k)) return !d ? chamber1(st) : district1(st, d, votes); const list = races(st)
-  if (county) return `<b>${esc(county.name)}</b>${body(county, votes)}${county.total && !county.diff ? `<em>${num(county.total)} votes</em>` : ''}`
+export function card([st, d], county) {
+  const { k, y } = now(); if (LEG(k)) return !d ? chamber1(st) : district1(st, d); const list = races(st)
+  if (county) return `<b>${esc(county.name)}</b>${body(county)}${county.total && !county.diff ? `<em>${num(county.total)} votes</em>` : ''}`
   if (k !== 'H') {
     const l = d ? list.filter(r => r.d === d) : list, r0 = l[0]; if (!r0) { const h = held(st); return `<b>${PLACES[st]}</b>${h.length ? `<span ${ink(h[0].w)}>${h.map(x => esc(x.who)).join(' and ')}</span><em>${k === 'S' ? 'No Senate race' : 'No race for governor'} in ${y}</em>` : `<em>${k === 'P' ? 'Didn\u2019t vote for president' : 'No race'} in ${y}</em>`}` }
-    const one = (r, sub) => `${sub}${k === 'P' ? votesCast(r) : ''}${body(r, votes)}${notes(r)}`; if (k === 'P') return one(r0, `<b>${d ? id(st, d, 'P') : PLACES[st]}</b>`) + (!d && l.length > 1 ? `<div class="sq4">${l.slice(1).map(r => `<button data-seat="${r.d}" style="background:${fill(r)}" aria-label="${id(st, r.d, 'P')}">${r.d}</button>`).join('')}</div>` : '')
+    const one = (r, sub) => `${sub}${k === 'P' ? votesCast(r) : ''}${body(r)}${notes(r)}`; if (k === 'P') return one(r0, `<b>${d ? id(st, d, 'P') : PLACES[st]}</b>`) + (!d && l.length > 1 ? `<div class="sq4">${l.slice(1).map(r => `<button data-seat="${r.d}" style="background:${fill(r)}" aria-label="${id(st, r.d, 'P')}">${r.d}</button>`).join('')}</div>` : '')
     return `<b>${PLACES[st]}</b>` + l.map((r, i) => one(r, i ? '<hr>' : '')).join('') + (k === 'S' && l.length < 2 && held(st).length ? `<em>Not up: ${held(st).map(x => `${esc(x.who)} (${x.w})`).join(', ')}</em>` : '')
   }
   if (d === null) {
@@ -58,7 +62,7 @@ export function card([st, d], votes, county) {
     return `<b>${STATES[st]}</b><span ${ink(b && a[1] === b[1] ? null : a?.[0])}>${S.cmp ? `${t.map(([p, n]) => `${n} toward ${p}`).join(', ') || 'No change'}` : !a ? 'No leader' : b && a[1] === b[1] ? `Tied ${a[1]}\u2013${b[1]}` : `${party(a[0], 1)} ${a[1]}\u2013${t.slice(1).map(x => x[1]).join('\u2013') || 0}`}</span><div class="sq4">${list.map(r => `<button data-seat="${r.d}" class="${r.flip && S.set.flips ? 'fl' : ''}" style="background:${fill(r)}" aria-label="${id(st, r.d)}">${r.d || 'AL'}${r.n > 1 ? `<sup>${r.n}</sup>` : ''}</button>`).join('')}</div>${T && !S.cmp ? `<em>${T} with no leader</em>` : ''}`
   }
   if (d < 0) return `<b>${PLACES[st]}</b><em>This land wasn\u2019t in any district in ${y}</em>`; const r = list.find(x => x.d === d) ?? (list.length === 1 ? list[0] : null); if (!r) return `<b>${id(st, d)}</b><em>${list.length ? 'No result for this seat' : `No House election here in ${y}`}</em>`
-  return `<b>${id(st, r.d)}</b>${body(r, votes)}${notes(r)}${y === 2026 && REDREW.includes(st) && !r.edited ? '<em>New district lines since 2024</em>' : ''}${special(st, r.d, votes)}`
+  return `<b>${id(st, r.d)}</b>${body(r)}${notes(r)}${y === 2026 && REDREW.includes(st) && !r.edited ? '<em>New district lines since 2024</em>' : ''}${special(st, r.d)}`
 }
 const votesCast = r => { const n = evOf(r); if (!n || r.diff) return ''; const c = (r.ev ?? []).filter(e => e[1]).map(([i, v]) => [r.c[i]?.[1] ?? 'Others', v]), split = c.length > 1 && !r.edited; return `<em class="cap">${n} electoral ${n === 1 ? 'vote' : 'votes'}${split ? `. Cast: ${c.map(([w, v]) => `${esc(w)} ${v}`).join(', ')}` : ''}</em>` }
 

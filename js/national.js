@@ -12,7 +12,7 @@ export async function setup(h) {
   svg.innerHTML = `<defs><pattern id="flip" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3.5" height="7" fill="#000" opacity=".28"/></pattern></defs><g id="gS">${Object.entries(shapes).map(([s, x]) => `<path class="st" data-s="${s}" d="${x.d}" style="fill:${stateFill(s)}"/>`).join('')}</g><g id="gD" hidden></g><g id="gF" fill="url(#flip)" style="pointer-events:none"></g><image width="975" height="610" style="pointer-events:none" id="gR"/><path class="ln" d="${borders}"/><path class="on" id="gH"/><g id="gT">${Object.entries(shapes).filter(([s]) => !SMALL.includes(s) && s !== 'DC').map(([s, { c }]) => `<text x="${c[0] + (NUDGE[s]?.[0] ?? 0)}" y="${c[1] + (NUDGE[s]?.[1] ?? 0)}">${s}</text>`).join('')}</g><g id="gX"></g><g id="gB"></g>`
   boxes(); new ResizeObserver(() => { if (!S.st) boxes() }).observe(svg)   // nobody sees it while a state is open
   const at = e => { const x = e.target.closest?.('[data-s]'); return x && [within(x.dataset.s, now().y), x.dataset.d === undefined ? null : +x.dataset.d] }
-  svg.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { const a = at(e); mark(a); h.hover(a, e) } })
+  svg.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { const a = at(e); mark(a, e.target); h.hover(a, e) } })
   svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { mark(); h.hover(null) } })
   svg.addEventListener('pointerdown', e => { const a = at(e); if (a) h.near(a[0]) })
   svg.addEventListener('click', e => { const a = at(e); if (a) h.tap(a, e); else h.hover(null) })
@@ -21,7 +21,7 @@ export async function setup(h) {
 export const places = () => Object.fromEntries(Object.entries(shapes).map(([s, { d, c }]) => [s, { d, at: [c[0] + (NUDGE[s]?.[0] ?? 0), c[1] + (NUDGE[s]?.[1] ?? 0)] }]))
 let fit = 0; const scale = () => { if (fit) return fit; const r = svg.getBoundingClientRect(), slim = innerWidth <= 640; return fit = Math.min(r.width / 975, r.height / (slim ? 750 : 610)) || 1 }
 function boxes() {   // sized in screen pixels, so they stay easy to tap on any window
-  const slim = innerWidth <= 640; svg.setAttribute('viewBox', `0 0 975 ${slim ? 750 : 610}`); fit = 0; const k = scale(), touch = matchMedia('(any-pointer:coarse)').matches, l = [...SMALL, ...(now().k === 'P' && now().y > 1960 ? ['DC'] : [])], n = l.length; boxed = l.join()
+  const slim = innerWidth <= 640; for (const e of [svg, $('us2')]) e.setAttribute('viewBox', `0 0 975 ${slim ? 750 : 610}`); fit = 0; const k = scale(), touch = matchMedia('(any-pointer:coarse)').matches, l = [...SMALL, ...(now().k === 'P' && now().y > 1960 ? ['DC'] : [])], n = l.length; boxed = l.join()
   const box = (s, x, y, w, h) => `<g class="sm" data-s="${s}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${4 / k}"/><text x="${x + w / 2}" y="${y + h / 2}">${s}</text></g>`
   if (slim) { const w = 975 / n, h = 44 / k; $('gB').innerHTML = l.map((s, i) => box(s, i * w + 4, 744 - h, w - 8, h)).join('') }   // on a phone they sit in a row under the map
   else { const y0 = 250, h = Math.min((touch ? 44 : 24) / k, 340 / n - 3), w = (touch ? 54 : 46) / k; $('gB').innerHTML = l.map((s, i) => box(s, 975 - w, y0 + i * (h + 3), w, h)).join('') }
@@ -33,7 +33,12 @@ function extras() {
     const l = races(s).filter(r => r.d), [dx, dy] = { ME: [6, -34], NE: [12, 12] }[s] ?? [NUDGE[s]?.[0] ?? 0, (NUDGE[s]?.[1] ?? 0) + 12], c = shapes[s].c, y = c[1] + (s === 'ME' ? -14 : 0) + (s === 'ME' ? -20 : dy) / scale(); l.forEach((r, i) => { const x = Math.min(c[0] + dx, 973 - l.length / 2 * (side + 2)) + (i - l.length / 2) * (side + 2); o.push(`<g class="sq" data-s="${s}" data-d="${r.d}"><rect x="${x - 3}" y="${y - 3}" width="${side + 6}" height="${side + 12}" fill="transparent" stroke="none"/><rect class="q" x="${x}" y="${y}" width="${side}" height="${side}" rx="${3 / scale()}" style="fill:${fill(r)}"/><text x="${x + side / 2}" y="${y + side / 2}" style="font-size:${(z < .55 ? 10.5 : 12) / z}px">${k === 'P' ? r.d : 'S'}</text></g>`) })
   } $('gX').innerHTML = o.join('')
 }
-export function mark(a) { const h = $('gH'); if (h) h.setAttribute('d', !a ? '' : a[1] === null || !byDistrict(now().k) ? Object.keys(shapes).filter(s => within(s, now().y) === a[0]).map(s => shapes[s].d).join('') : $('gD').querySelector(`[data-s="${a[0]}"][data-d="${LEG(now().k) ? shape(a[1]) : a[1]}"]`)?.getAttribute('d') ?? '') }
+// The outline of whatever is under the pointer. A district's is a drawing of its own, over the map: inside it, thousands of other districts would be painted again each time. on: what the pointer is on
+let marked = ''
+export function mark(a, on) {
+  const h = $('gH'); if (!h) return; const { k, y } = now(), one = !!a && a[1] !== null && byDistrict(k), key = a ? a.join() + k + y : ''; if (key === marked) return; marked = key
+  h.setAttribute('d', a && !one ? Object.keys(shapes).filter(s => within(s, y) === a[0]).map(s => shapes[s].d).join('') : ''); $('gH2').setAttribute('d', one && (on?.classList.contains('ds') ? on : $('gD').querySelector(`[data-s="${a[0]}"][data-d="${LEG(k) ? shape(a[1]) : a[1]}"]`))?.getAttribute('d') || '')
+}
 
 // ---- districts, unpacked from the same small files the state view uses ----
 // From the first Congress to the 94th, each version of a state's map is a small file of its own. Later ones share a file for each state, and lines first used in 2026 sit apart: the other states kept the ones from 2024.
@@ -80,6 +85,7 @@ async function districts() {
   $('gD').classList.toggle('fine', LEG(now().k)); $('gD').innerHTML = (LEG(now().k) ? Object.keys(STATES).map(s => [s, all[s] ?? [[0, shapes[s].d]]]) : Object.entries(all)).map(([s, l]) => l.map(([d, p]) => `<path class="ds" data-s="${s}" data-d="${d}" d="${p}"/>`).join('')).join(''); shown = lost ? null : y; if (lost) say('Every district of that election needs the internet the first time')   // a state whose lines nobody has stays in one piece
 }
 export async function paint(quick) {
+  marked = null   // its shapes may be other ones now, so the next move draws the outline again
   if (!$('gS')) return; const { k, y } = now(), byD = byDistrict(k) && S.set.national === 'districts', leg = LEG(k), stripes = S.set.flips && !S.cmp; let f = ''; if (!quick && boxed.includes('DC') !== (k === 'P' && y > 1960)) return boxes()
   if (S.set.relief && !$('gR').hasAttribute('href')) $('gR').setAttribute('href', 'data/relief.webp'); $('gR').style.display = S.set.relief ? '' : 'none'; $('gS').style.display = byD ? 'none' : ''; $('gT').style.display = byD ? 'none' : ''; $('gX').style.display = byD ? 'none' : ''
   const g = $('gD'); byD ? g.removeAttribute('hidden') : g.setAttribute('hidden', ''); g.style.display = byD ? '' : 'none'; const tint = {}; for (const s in shapes) tint[s] = stateFill(s)

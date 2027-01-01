@@ -23,18 +23,30 @@ const game = () => import('./play.js')
 let lean, wired; const leaning = () => lean?.showing()   // precinct shading while exploring
 
 // ---- the hover box ----
-const H = $('hover'); let now = null, keys = {}
+const H = $('hover'), keys = { shift: false, alt: false }; let now = null, size = null, spot1 = null   // size: the card's, measured once for each card. spot1: where it was last put
 export function hover(a, e, pin) {
   if (cards.typing()) { if (!a && e === 'force') cards.settle(); else if (!pin) return; else cards.settle() }
   if (H.classList.contains('pin') && !pin && a) return
   if (a && !S.st) intend(a[0], pin ? 0 : 130); else if (!a) clearTimeout(intent)
   if (!a) { if (!pin && H.classList.contains('pin') && e !== 'force') return; H.hidden = true; H.className = ''; now = null; return }
-  const key = a.join() + keys.shift, cty = county && S.st && a[0] === S.st && a[2] ? county.races[a[1]] : null; if (now !== key || pin) { H.innerHTML = cards.card(a, keys.shift, cty) + (pin ? `<div class="go">${S.st ? '' : '<button data-go class="go1">Open</button>'}<button data-no aria-label="Close">\u2715</button></div>` : `<em>${cty || S.st ? LEG(shown().k) && !(a[1] && here(S.st, a[1]).l.length) ? '' : 'Shift to show votes' : 'Click to expand'}</em>`); now = key; H.dataset.a = a.join() }
-  H.hidden = false; H.className = pin ? 'pin' : ''; place(e, pin)
+  const key = a.join(), look = pin ? 'pin' : ''; if (now !== key || pin) {
+    const t = cards.card(a, county && S.st && a[0] === S.st && a[2] ? county.races[a[1]] : null), tips = [t.includes('class="votes"') && 'Shift to show votes', !S.st && 'Click to expand'].filter(Boolean).join('<br>')   // a card without vote counts has nothing for Shift to show
+    H.innerHTML = t + (pin ? `<div class="go">${S.st ? '' : '<button data-go class="go1">Open</button>'}<button data-no aria-label="Close">\u2715</button></div>` : tips && `<em>${tips}</em>`); now = H.dataset.a = key; size = null
+  }
+  if (H.hidden || H.className !== look) { H.hidden = false; H.className = look; size = null } place(e, pin)
 }
-function place(e, pin) { const w = H.offsetWidth, h = H.offsetHeight; H.style.left = `${Math.max(4, Math.min(e.clientX + (pin ? -w / 2 : 10), innerWidth - w - 6))}px`; H.style.top = `${Math.max(4, pin ? Math.min(e.clientY - h - 24 < 60 ? e.clientY + 24 : e.clientY - h - 24, innerHeight - h - 6) : Math.min(e.clientY + 10, innerHeight - h - 6))}px` }
+function place(e, pin) {   // it slides over on a layer of its own, so nothing under it is laid out or painted again
+  const [w, h] = size ??= [H.offsetWidth, H.offsetHeight], x = Math.max(4, Math.min(e.clientX + (pin ? -w / 2 : 10), innerWidth - w - 6)), y = Math.max(4, pin ? Math.min(e.clientY - h - 24 < 60 ? e.clientY + 24 : e.clientY - h - 24, innerHeight - h - 6) : Math.min(e.clientY + 10, innerHeight - h - 6)); spot1 = e
+  H.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`
+}
+// Shift, the moment it goes down or comes up. The pointer knows about it too, even when the keyboard is busy elsewhere
+function shifted(e) {
+  keys.alt = !!e.altKey; const on = !!e.shiftKey; if (on === keys.shift) return; keys.shift = on; H.toggleAttribute('data-votes', on)
+  if (!H.hidden && H.className !== 'list' && now && spot1) { size = null; place(spot1, H.className === 'pin') }   // the longer numbers can make a card wider
+}
+addEventListener('blur', () => shifted({}))
 // What's in a slice of the ring, while the mouse is on it
-export function choose(html, e) { if (H.classList.contains('pin') || !html && !H.dataset.k) return; H.dataset.k = html ? 1 : ''; if (!html) { H.hidden = true; now = null; return } if (now !== html) { H.innerHTML = html; now = html } H.hidden = false; H.className = 'list'; place(e) }
+export function choose(html, e) { if (H.classList.contains('pin') || !html && !H.dataset.k) return; H.dataset.k = html ? 1 : ''; if (!html) { H.hidden = true; now = null; return } if (now !== html || H.hidden || H.className !== 'list') { H.innerHTML = html; now = html; size = null; H.hidden = false; H.className = 'list' } place(e) }
 H.addEventListener('click', e => { const s = e.target.closest('[data-seat]'); if (s && !cards.typing()) { const st = H.dataset.a.split(',')[0], b = H.getBoundingClientRect(); return hover([st, +s.dataset.seat], { clientX: b.x + b.width / 2, clientY: b.bottom + 24 }, true) } if (e.target.closest('[data-go]')) { const st = H.dataset.a.split(',')[0]; hover(null, 'force'); go(st) } else if (e.target.closest('[data-no]')) { hover(null, 'force'); us.mark() } })
 
 // ---- draw what's on screen ----
@@ -105,8 +117,8 @@ async function stateLines(st = S.st, still = () => S.st === st) {
     const only = list.length === 1, all = await us.whole(st).catch(() => null) ?? (await us.counties(st))?.edge; if (!still() || !all) return
     // one race for the whole state, even if the file on hand has other lines inside it
     const f = only || !g ? [{ type: 'Feature', properties: { d: list[0]?.d ?? 0 }, geometry: g && g.features.length === 1 ? g.features[0].geometry : all }] : g.features.map(f => ({ ...f, id: undefined, properties: { d: f.properties.d } })), geo = { type: 'FeatureCollection', features: f }
-    m.set('area', geo); m.land(all); aim(m, all, st, !shownLines.startsWith(st)); const label = () => m.names(MORE[st] ? [] : f.filter(x => x.properties.d >= 0).map(x => ({ t: String(only ? list[0].d || 'AL' : x.properties.d || 'AL'), at: m.spot(x.geometry), size: m.size(x.geometry) }))); shownLines = key
-    if (S.st) { m.names([]); requestAnimationFrame(() => setTimeout(() => { if (shownLines === key && !S.draw) label() })) } else label()   // the districts first, then their numbers
+    m.set('area', geo); if (!S.st) { await m.breath(); if (!now1()) return } m.land(all); if (!S.st) { await m.breath(); if (!now1()) return } aim(m, all, st, !shownLines.startsWith(st)); const label = () => m.names(MORE[st] ? [] : f.filter(x => x.properties.d >= 0).map(x => ({ t: String(only ? list[0].d || 'AL' : x.properties.d || 'AL'), at: m.spot(x.geometry), size: m.size(x.geometry) }))); shownLines = key
+    if (S.st) { m.names([]); requestAnimationFrame(() => setTimeout(() => { if (shownLines === key && !S.draw) label() })) } else m.spots(f.map(x => x.geometry)).then(() => { if (shownLines === key && !S.draw) label() })   // the districts first, then their numbers
   }
   const fl = [], c = {}; for (const r of list) { m.paint(r.d, fill(r)); c[r.d] = 1; if (r.flip && S.set.flips) fl.push(r.d) } if (g && list.length !== 1) for (const f of g.features) if (!c[f.properties.d]) m.paint(f.properties.d, '#3a3b41')
   stripes(m, fl); if (S.st) sharpen()
@@ -116,8 +128,8 @@ async function seatLines(st, k, y, still) {
   county = null; const now1 = () => still() && shown().k === k && shown().y === y, g = await us.lines(st).catch(() => null); if (!now1()) return; const m = await mapPart(), key = `${st}${k}${g ? from(st, k, y) : 'none'}`; if (!now1()) return; m.lite(false)
   if (shownLines !== key) {
     const all = await us.whole(st).catch(() => null) ?? (await us.counties(st))?.edge; if (!now1() || !all) return; const f = g ? g.features.map(f => ({ ...f, id: undefined, properties: { d: f.properties.d } })) : [{ type: 'Feature', properties: { d: 0 }, geometry: all }]
-    m.set('area', { type: 'FeatureCollection', features: f }); m.land(all); aim(m, all, st, !shownLines.startsWith(st)); const label = () => m.names(g ? f.map(x => ({ t: short(st, k, x.properties.d), at: m.spot(x.geometry), size: m.size(x.geometry) })) : []); shownLines = key
-    if (S.st) { m.names([]); requestAnimationFrame(() => setTimeout(() => { if (shownLines === key && !S.draw) label() })) } else label()
+    m.set('area', { type: 'FeatureCollection', features: f }); if (!S.st) { await m.breath(); if (!now1()) return } m.land(all); if (!S.st) { await m.breath(); if (!now1()) return } aim(m, all, st, !shownLines.startsWith(st)); const label = () => m.names(g ? f.map(x => ({ t: short(st, k, x.properties.d), at: m.spot(x.geometry), size: m.size(x.geometry) })) : []); shownLines = key
+    if (S.st) { m.names([]); requestAnimationFrame(() => setTimeout(() => { if (shownLines === key && !S.draw) label() })) } else m.spots(f.map(x => x.geometry)).then(() => { if (shownLines === key && !S.draw) label() })
   }
   const fl = [], on = {}, stay = {}, fresh = shapes?.key !== key; shapes = g && Object.assign(new Set(g.features.map(f => f.properties.d)), { key }); for (const r of races(st)) (on[shape(r.d)] ??= []).push(r); if (S.set.heldLeg && !S.cmp) for (const r of held(st)) stay[shape(r.d)] = r
   if (!g) m.paint(0, stateFill(st)); else for (const d of shapes) { const r = on[d] ? together(on[d]) : stay[d]; m.paint(d, r ? fill(r) : '#3a3b41'); if (r?.flip && S.set.flips) fl.push(d) }
@@ -164,13 +176,13 @@ async function standBy(st) {
   if (S.st || S.draw || stood === st && shownLines.startsWith(st) || !STATES[st] || saver() || !graphics()) return; meant = st; const still = () => !S.st && !S.draw && meant === st
   try { wings(true); $('state').hidden = false; const m = await mapPart(); if (!still()) return; if (stood === '') { hooks(); m.look() } shownLines = stood = ''; await stateLines(st, still); if (still() && shownLines.startsWith(st)) stood = st } catch { stood = '' /* it's only a head start */ }
 }
-let intent = 0; const intend = (st, ms) => { clearTimeout(intent); if (st && st !== S.st && !saver()) intent = setTimeout(() => idly(() => S.st ? Promise.all([us.lines(st), us.whole(st)]).catch(() => 0) : standBy(st)), ms) }
+let intent = 0; const intend = (st, ms) => { clearTimeout(intent); if (st && st !== S.st && !saver()) intent = setTimeout(() => keys.shift ? intend(st, 250) : idly(() => S.st ? Promise.all([us.lines(st), us.whole(st)]).catch(() => 0) : standBy(st)), ms) }
 // He's looking at something that opens a drawing: get its state, the precincts and the map itself ready. m: a saved map, or { blank: 1 }
 export async function readyFor(st, m) {
   if (saver() || S.draw || !st) return; try { if (!S.st) { clearTimeout(intent); await standBy(st) } const d = await drawPart(), still = () => !S.draw && (S.st ? S.st === st : stood === st); await d.ahead(st, still, m) } catch { /* it's only a head start */ }
 }
 // Every window's own part, one at a time, once there's nothing better to do. Then a tap only has to show it
-let stirred = 0; addEventListener('pointermove', () => { stirred = performance.now() }, { passive: true, capture: true })
+let stirred = 0; addEventListener('pointermove', e => { stirred = performance.now(); shifted(e) }, { passive: true, capture: true }); addEventListener('pointerdown', shifted, { passive: true, capture: true })
 let going = false   // a new version is about to take over, so nothing more is loaded ahead
 const calm = async () => { if (going) return new Promise(() => 0); for (let i = 0; i < 12 && performance.now() - stirred < 130; i++) await new Promise(r => setTimeout(r, 90)); return new Promise(r => idly(r)) }   // not while the mouse is on the move, unless it goes on and on
 async function others() { if (saver()) return; await calm(); await game().then(g => g.prepare(calm)).catch(() => 0); for (const f of [() => import('./mymaps.js'), () => import('./prefs.js'), () => import('./help.js'), () => import('./law.js'), extras, () => import('./charts.js'), () => import('./words.js'), () => import('./offline.js'), () => import('./compare.js')]) { await calm(); await f().catch(() => 0) } }
@@ -206,8 +218,9 @@ function under(p) {   // which district is at this point: answered from the line
 }
 export function hooks() {
   const at = p => { const r = $('map').getBoundingClientRect(); return { clientX: r.left + p.x, clientY: r.top + p.y } }, on = sm.on; for (const k in on) delete on[k]
-  sm.controls.drawing = false; $('map').className = ''; sm.unseen(); for (const k of ['blocks', 'city']) sm.see(k, false); for (const k of ['mesh', 'fine']) sm.edge(k, false); sm.fills(true)
-  let was = null; const pick = d => { if (d === was) return; was = d; sm.map.setFilter('pick', ['==', ['get', 'd'], d ?? -1]) }, spot = d => LEG(shown().k) ? [S.st, d || null] : shown().k === 'H' ? [S.st, d] : county ? [S.st, d, 1] : [S.st, S.race || null]
+  sm.controls.drawing = false; $('map').className = ''; sm.unseen(); for (const k of ['blocks', 'city']) sm.see(k, false); for (const k of ['mesh', 'fine']) sm.edge(k, false); sm.fills(true); sm.pick(null)
+  let aimed = null, soon = 0; const pick = d => { aimed = d; if (!soon) soon = requestAnimationFrame(() => setTimeout(() => { soon = 0; sm.pick(aimed) })) }, spot = d =>   // pick: the outline comes right after the card. The map takes longer to draw than the card does, and would hold it back
+    LEG(shown().k) ? [S.st, d || null] : shown().k === 'H' ? [S.st, d] : county ? [S.st, d, 1] : [S.st, S.race || null]
   on.hover = p => { if (leaning()) return lean.under(p); const d = under(p); pick(d); hover(d === null ? null : spot(d), at(p)) }; on.leave = () => { if (leaning()) return lean.away(); pick(null); hover(null) }
   on.tap = p => { if (leaning()) return lean.under(p); const d = under(p); pick(d); if (d === null) return hover(null, 'force'); if (S.edit) return edit([S.st, byDistrict(shown().k) ? d : S.race ?? 0], at(p)); if (sm.controls.kind !== 'mouse' && sm.controls.kind !== 'trackpad') hover(spot(d), at(p), true) }
   on.hold = p => { if (leaning()) return lean.under(p); const d = under(p); if (d !== null) hover(spot(d), at(p), true) }
@@ -218,7 +231,7 @@ const STEPS = () => [S.margins.safe, S.margins.likely, S.margins.lean, .1]
 function edit([st, d], e) {   // give a seat to the chosen party, or open the form that types every candidate's share
   const leg = LEG(shown().k), l = leg && d !== null ? here(st, d).l : races(st), r = d === null ? main(st) : l.find(x => x.d === d) ?? l[0]; if (!r) { if (leg && d) say('Nobody ran for that seat in this election'); return hover([st, d], e) } const k = id(st, r.d, r.k), p = S.pick, each = f => Object.fromEntries((leg ? l : [r]).map(r => [id(st, r.d, r.k), f(r)]))   // a legislature's district can hold more than one race
   if (keys.alt && keys.shift) put(each(() => r.off ? null : 'off'))
-  else if (S.edit === 'share') { cards.settle(); hover([st, r.d], e, true); cards.form(st, r.d, () => { H.hidden = true; H.className = ''; now = null; paint() }); place(e, true); return }
+  else if (S.edit === 'share') { cards.settle(); hover([st, r.d], e, true); cards.form(st, r.d, () => { H.hidden = true; H.className = ''; now = null; paint() }); size = null; place(e, true); return }
   else if (keys.shift) return ask(k, r)
   else if (!p) put(each(() => 0))
   else { const steps = STEPS(), at = r.w === p && r.edited ? steps.findIndex(x => (r.m ?? 100) >= x - 1e-6) : -1, m = steps[(at + 1) % 4]; put(each(() => p === 'D' ? m : p === 'R' ? -m : { w: p, m })) }
@@ -371,7 +384,7 @@ async function shadePrecincts() { if (S.draw) return draw.leanView(); if (S.edit
 // ---- keyboard ----
 const typing = e => { const { tagName: t, type: k, isContentEditable } = e.target; return /SELECT|TEXTAREA/.test(t) || isContentEditable || t === 'INPUT' && (k === 'checkbox' || k === 'radio' ? /^( |Arrow)/.test(e.key) : k !== 'range') }
 addEventListener('keydown', e => {
-  keys.shift = e.shiftKey; keys.alt = e.altKey; if (typing(e) || $('dlg').open) return
+  shifted(e); if (/^(Shift|Alt|Control|Meta|CapsLock)$/.test(e.key) || typing(e) || $('dlg').open) return   // held down, a key like these repeats many times a second
   if (!$('play').hidden) { if (e.key === 'Escape') game().then(p => p.shutScreen()); return }
   if (!$('book').hidden) { if (e.key === 'Escape') import('./law.js').then(l => l.shut()); return }
   const zy = (e.ctrlKey || e.metaKey) && !e.altKey ? e.key.toLowerCase() : ''; if (zy === 'z' || zy === 'y') { e.preventDefault(); const again = zy === 'y' || e.shiftKey; if (S.draw) again ? draw.redo() : draw.undo(); else if (S.src === 'mine' && S.chart && (again ? redo() : undo())) paint(); return }
@@ -388,7 +401,7 @@ addEventListener('keydown', e => {
   else if ({ m: 1, s: 1, c: 1 }[k]) { const b = $({ m: 'bMargins', s: 'bSource', c: 'bCompare' }[k]); menuOpen() === b ? shut() : b.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' })) }
   else if (k === 'd') S.draw ? 0 : startDraw(); else if (k === 'l' && S.st) sm.topo(); else if (k === 'b' && S.st) backdrop(S.set.streets ? 'plain' : 'streets'); else if (k === 'p' && S.st) shadePrecincts(); else if (k === 'n' && S.st) numbers(); else if (k === '3' && S.st && !S.draw) sm.solid(!sm.is3d()); else if (k === 'Enter' && S.edit && e.target.tagName !== 'BUTTON') done()
 })
-addEventListener('keyup', e => { keys.shift = e.shiftKey; keys.alt = e.altKey })
+addEventListener('keyup', shifted)
 
 // ---- saved drawings, files and links ----
 const atlas1 = async () => (await import('./atlas.js')).choose()

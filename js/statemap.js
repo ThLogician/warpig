@@ -6,7 +6,7 @@ import { MapControls } from './controls.js'
 import { $, say } from './ui.js'
 import { LOOK, big, hair, lettering } from './looks.js'
 import { ask as shapes } from './ask.js'
-gl.setWorkerUrl(new URL('../lib/maplibre-gl-worker.js', import.meta.url).href)
+gl.setWorkerUrl(new URL('../lib/maplibre-gl-worker.js', import.meta.url).href); gl.importScriptInWorkers(new URL('geo.js', import.meta.url).href)   // geo:// shapes, see geo.js
 export let map, controls, on = {}
 let home, three = false, up = false, shipped, flatTile, slow = 0, now = 'VA', measuring = false
 // The street map's lettering, kept with the app so names need no outside font server
@@ -41,6 +41,10 @@ const RISE = k => ['interpolate', ['linear'], ['zoom'], 13, ['*', 1.9, ['get', k
 const light = () => S.set.quality === 'light' || S.set.quality === 'auto' && slow > 0
 const ratio = () => Math.min(devicePixelRatio || 1, light() ? 1 : S.set.quality === 'full' ? 3 : 2)
 const crisp = () => { const r = ratio(); if (map.getPixelRatio() !== r) map.setPixelRatio(r) }   // setting it starts the whole picture over, so only when it's new
+// Out of sight, the longer jobs stop for breath every few milliseconds, so the card, the keys and the pointer never have to wait for them
+const hid = () => $('state').classList.contains('wings'); let began = 0
+export const breath = async () => { if (!hid() || performance.now() - began < 5) return; await new Promise(r => setTimeout(r)); began = performance.now() }
+export async function spots(l) { for (const g of l) { spot(g); await breath() } }   // where each number goes, worked out ahead
 let going; export const setup = () => going ??= build().catch(e => { going = null; map = null; throw e })   // once, even when two parts ask at the same moment
 const born = m => { map = m }   // until its style is in, a map refuses nearly everything, so nobody else sees it before then
 async function build() {
@@ -81,7 +85,8 @@ async function build() {
         { id: 'dglow', type: 'line', source: 'dist', 'source-layer': 'd', layout: { visibility: 'none', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 8, 'line-blur': 6, 'line-opacity': .7 } },
         { id: 'dist', type: 'line', source: 'dist', 'source-layer': 'd', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#101116', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.8, 10, 3.6] } },
         { id: 'other', type: 'line', source: 'other', layout: { 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 2.2, 'line-dasharray': [2.5, 1.6] } },
-        { id: 'pick', type: 'line', source: 'area', filter: ['==', ['get', 'd'], -1], paint: { 'line-color': '#fff', 'line-width': 2.6 } },
+        { id: 'pick', type: 'line', source: 'area', layout: { 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-opacity': 0, 'line-opacity-transition': { duration: 0 }, 'line-width': ['case', ['==', ['feature-state', 'p'], 1], 2.6, 0] } },   // laid out just like lines, so the two share their shapes. No fade: 3D paints the ground once, at the start of it
+       
         ...[['tall', 'p'], ['tallb', 'b']].map(([id, l]) => ({ id, type: 'fill-extrusion', source: 'house', 'source-layer': l, minzoom: 13, layout: { visibility: 'none', 'fill-extrusion-roof-shape': ['match', ['get', 'r'], 1, 'hipped', 'flat'] }, paint: { 'fill-extrusion-color': '#ddd', 'fill-extrusion-height': RISE('h'), 'fill-extrusion-base': RISE('b'), 'fill-extrusion-ambient-occlusion-wall-intensity': .35, 'fill-extrusion-ambient-occlusion-wall-radius': 5 } })),
         { id: 'mask', type: 'fill', source: 'mask', paint: { 'fill-color': '#000', 'fill-antialias': false } }, { id: 'mask2', type: 'fill', source: 'mask2', minzoom: SOON, paint: { 'fill-color': '#000', 'fill-antialias': false } },
         { id: 'cnames', type: 'symbol', source: 'cnames', minzoom: 7.4, layout: { 'icon-image': ['get', 'i'], 'icon-padding': 3 } },
@@ -100,8 +105,11 @@ async function build() {
   map.getCanvas().addEventListener('webglcontextrestored', () => dispatchEvent(new Event('revive')))   // see app.js: the map comes back, but its colors don't
   map.on('error', e => { if (location.search.includes('test')) console.log('MAP', e.error?.message); const t = e.tile?.tileID?.canonical; if (e.sourceId === 'streets' && stumble(t)) return; miss(e.sourceId, t); sorry(e.sourceId) })                 // a missing tile keeps the coarser one on screen
   const type = Promise.all(['700 34px Cabin', '400 25px Cabin'].map(f => document.fonts.load(f))).catch(() => 0)
-  map.setMissingStyleImageResolver(async n => { await type; if (map.hasImage(n)) return; if (n === 'hatch') { const s = 18, d = new Uint8Array(s * s * 4); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const a = (x + s - y) % s; if (a < 3) d.set([255, 207, 122, a === 1 ? 210 : 105], (y * s + x) * 4) } map.addImage(n, { width: s, height: s, data: d }, { pixelRatio: 2 }) } else if (n === 'flip') { const s = 16, d = new Uint8Array(s * s * 4); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if ((x + y) % s < s / 2) d[(y * s + x) * 4 + 3] = 75; map.addImage(n, { width: s, height: s, data: d }, { pixelRatio: 2 }) } else if (/^(shield|poi)-/.test(n)) { const p = await street.icon(n, dark()); if (!map.hasImage(n)) map.addImage(n, p, { pixelRatio: 3 }) } else if (n[1] === ':') map.addImage(n, tag(n.slice(2), n[0]), { pixelRatio: 2 }) })
-  const box = $('state'), brush = map.getCanvas().getContext('webgl2'); map.on('render', () => { if (box.classList.contains('wings')) brush?.flush() })   // out of sight, nothing pushes the drawing on to the graphics chip, and it would all pile up for the moment he opens a state
+  map.setMissingStyleImageResolver(async n => { await type; await breath(); if (map.hasImage(n)) return; if (n === 'hatch') { const s = 18, d = new Uint8Array(s * s * 4); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const a = (x + s - y) % s; if (a < 3) d.set([255, 207, 122, a === 1 ? 210 : 105], (y * s + x) * 4) } map.addImage(n, { width: s, height: s, data: d }, { pixelRatio: 2 }) } else if (n === 'flip') { const s = 16, d = new Uint8Array(s * s * 4); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if ((x + y) % s < s / 2) d[(y * s + x) * 4 + 3] = 75; map.addImage(n, { width: s, height: s, data: d }, { pixelRatio: 2 }) } else if (/^(shield|poi)-/.test(n)) { const p = await street.icon(n, dark()); if (!map.hasImage(n)) map.addImage(n, p, { pixelRatio: 3 }) } else if (n[1] === ':') map.addImage(n, tag(n.slice(2), n[0]), { pixelRatio: 2 }) })
+  const brush = map.getCanvas().getContext('webgl2')
+  // While a state gets ready out of sight, each piece that arrives would have the whole map drawn again, a dozen times or more, and nobody sees it. So it waits until every piece is there. The pieces themselves keep coming just as fast
+  const look = map.style, fade = look.getTransition; look.getTransition = () => hid() ? { duration: 0, delay: 0 } : fade.call(look)   // nor does anything fade in there: a state would only be ready a third of a second later, and drawn all the while
+  const art = map.painter, draw = art.render; art.render = (...a) => { const far = hid(); if (far && (!map.loaded() || map._placementDirty)) return; draw.apply(art, a); if (far) brush?.flush() }   // flush: out of sight, nothing else pushes the drawing on to the graphics chip, and it would all pile up for the moment he opens a state
   await new Promise(r => map.once('style.load', r)); born(map)
   map.on('sourcedata', e => { if (e.tile && e.sourceId === 'streets') { slips = 0; came = true } if (due.size && due.has(e.sourceId)) settle(e.sourceId); if (exact && !close && (e.sourceId === 'seats' || e.sourceId === 'dist')) take() }); map.on('idle', () => { for (const k of [...due.keys()]) settle(k); take() })
   let z0 = 0; map.on('zoom', () => { const z = map.getZoom(); if (close && z0 < NEAR && z >= NEAR && !landed()) { close = false; veil() } z0 = z })
@@ -236,9 +244,15 @@ export function districts(P) {   // hand the worker who is in which district, th
 const assign = (st, d, split) => shapes({ do: 'assign', st, d, split }, [d.buffer, ...split.map(o => o.d.buffer)])
 // While exploring, light shapes draw the whole state. Close up, exact ones load behind them and take over only when every piece has landed, so nothing blinks
 let exact = false, close = false, bare = false
-const full = { area: .78, flip: 1, mask: 1, land: 1, lines: 1, glow: .7, pick: 1, seats: .78, flip2: 1, mask2: 1, land2: 1, dist: 1, dglow: .7 }, LIGHT = ['area', 'flip', 'mask', 'land', 'lines', 'glow', 'pick'], SHARP = ['seats', 'flip2', 'mask2', 'land2', 'dist', 'dglow']
+const full = { area: .78, flip: 1, mask: 1, land: 1, lines: 1, glow: .7, pick: 0, seats: .78, flip2: 1, mask2: 1, land2: 1, dist: 1, dglow: .7 }, LIGHT = ['area', 'flip', 'mask', 'land', 'lines', 'glow', 'pick'], SHARP = ['seats', 'flip2', 'mask2', 'land2', 'dist', 'dglow']
 const landed = () => ['seats', 'dist'].every(k => !due.has(k) && map.isSourceLoaded(k)), take = () => { if (exact && !close && !flight && map.getZoom() >= SOON && landed()) { close = true; veil() } }
 function veil() { const v = exact && close, put = (l, o) => map.setPaintProperty(l, `${map.getLayer(l).type}-opacity`, o); for (const l of LIGHT) put(l, v ? ['step', ['zoom'], full[l], NEAR, 0] : full[l]); for (const l of SHARP) put(l, !exact ? full[l] : v ? ['step', ['zoom'], 0, NEAR, full[l]] : 0) }
+// The white outline of whatever is under the pointer. Every district's border is on the map already, so this one only has to be switched on. A filter would have the whole state cut into tiles again for each district he crosses
+let picked = null
+export function pick(d) {
+  if (d === picked) return; const mark = (id, p) => map.setFeatureState({ source: 'area', id }, { p }); if (picked !== null) mark(picked, 0); if (d !== null) mark(d, 1)
+  if ((d === null) !== (picked === null)) { full.pick = d === null ? 0 : 1; map.setPaintProperty('pick', 'line-opacity', full.pick && exact && close ? ['step', ['zoom'], 1, NEAR, 0] : full.pick) } picked = d
+}
 const working = () => { for (const l of ['seats', 'flip2']) see(l, exact && !bare && !flight); for (const l of ['dist', 'dglow']) map.setLayerZoomRange(l, exact ? flight ? 24 : SOON : 0, 24) }   // exact shapes load only while they're wanted
 export const fills = v => { bare = !v; see('area', v); see('flip', v); working() }   // the districts' own colors, on or off
 export function precise(st, d, split, edge) {
@@ -426,12 +440,11 @@ addEventListener('look', () => { if (map) look() })
 // Rivers, towns and county names arrive after the map does
 let near
 async function around(st) {
-  if (near === st) return; near = st; for (const k of ['water', 'towns', 'cnames']) set(k)
+  if (near === st) return; near = st; for (const k of ['towns', 'cnames']) set(k)
   const point = (i, x, y, more) => ({ type: 'Feature', properties: { i, ...more }, geometry: { type: 'Point', coordinates: [x, y] } })
-  const un = (r, q) => { const o = []; let x = 0, y = 0; for (let i = 0; i < r.length; i += 2) o.push([(x += r[i]) / q, (y += r[i + 1]) / q]); return o }
-  load(`data/water/${st}.json`).then(w => { if (near === st) set('water', { type: 'FeatureCollection', features: [...w.p.map(p => { const geometry = { type: 'Polygon', coordinates: p.map(r => un(r, w.q)) }; let len = 0; for (const r of geometry.coordinates) for (let i = 1; i < r.length; i++) len += Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]); return { type: 'Feature', properties: { w: 2 * size(geometry) / (len || 1) }, geometry } }), ...w.l.map(([n, r]) => ({ type: 'Feature', properties: { n }, geometry: { type: 'LineString', coordinates: un(r, w.q) } }))] }) }).catch(() => 0)
+  set('water', `geo://water/${st}`)
   load('data/towns.json').then(t => { if (near !== st) return; const z = Math.floor(home.zoom), xs = home.few.map(p => p.lng).filter(x => x < 0).sort((a, b) => a - b), edge = (xs.at(-1) - (xs.at(-1) - xs[0]) * .1) * 1e3; map.setFilter('towns', ['<=', ['get', 'l'], ['step', ['zoom'], 0, z + 1, 1, z + 2, 2, z + 3, 3, z + 4, 4]]); set('towns', { type: 'FeatureCollection', features: t[st].map(([n, x, y, l], k) => x > edge ? point('u:' + n, x / 1e3, y / 1e3, { l, k, e: 1 }) : point('t:' + n, x / 1e3, y / 1e3, { l, k })) }) }).catch(() => 0)
-  await new Promise(r => (window.requestIdleCallback ?? setTimeout)(r, { timeout: 1200 })); if (near !== st) return; counties ??= await load('data/counties.json'); if (near !== st) return; const f = Object.keys(FIPS).find(k => FIPS[k] === st), l = counties.objects.counties.geometries.filter(g => String(g.id).padStart(5, '0').startsWith(f)), all = l.map(g => g.properties.name); set('cnames', { type: 'FeatureCollection', features: (l.length > 1 ? l : []).map((g, i) => { const at = spot(feature(counties, g).geometry), n = +g.id % 1000 >= 500 && all.indexOf(all[i]) !== all.lastIndexOf(all[i]) ? `${all[i]} City` : all[i]; return at && point('c:' + n, ...at, { n }) }).filter(Boolean) })
+  await new Promise(r => (window.requestIdleCallback ?? setTimeout)(r, { timeout: 1200 })); if (near !== st) return; counties ??= await load('data/counties.json'); if (near !== st) return; const f = Object.keys(FIPS).find(k => FIPS[k] === st), l = counties.objects.counties.geometries.filter(g => String(g.id).padStart(5, '0').startsWith(f)), all = l.map(g => g.properties.name), where = []; if (l.length > 1) for (const g of l) { where.push(spot(feature(counties, g).geometry)); await breath() } if (near !== st) return; set('cnames', { type: 'FeatureCollection', features: where.map((at, i) => { const g = l[i], n = +g.id % 1000 >= 500 && all.indexOf(all[i]) !== all.lastIndexOf(all[i]) ? `${all[i]} City` : all[i]; return at && point('c:' + n, ...at, { n }) }).filter(Boolean) })
 }
 // How high is the land under the pointer?
 let last = 0
